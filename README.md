@@ -5,6 +5,7 @@ Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo mé
 - **cálculo automático** por fatores ou por regressão linear (OLS);
 - **atualização automática** dos comparáveis por índices oficiais do BCB (IPCA, IGP-M, INCC-DI, IGP-DI), com fator por comparável (coluna **Fat**);
 - **CUB** (Sinduscon-MG) e **SINAPI** (IBGE/MG) buscados automaticamente para a reedificação;
+- **CIB — Cadastro Imobiliário Brasileiro (Sinter/RFB)** no laudo e no formulário do cliente, com validação do formato `AAAAAAA-D` e link para o Visualizador do Sinter;
 - **link do cliente** com formulário online (busca de endereço por CEP via BrasilAPI);
 - **nuvem Supabase** para receber solicitações, guardar laudos e comparáveis;
 - banco de comparáveis reutilizável;
@@ -193,7 +194,7 @@ Preencha a tabela **5.0.1** (idade, conservação 1–5, esquina, topografia, di
 ## 6. Link do cliente e envio online
 
 1. **Link do cliente** gera uma URL com token, engenheiro, empresa, cidade e WhatsApp.
-2. O cliente abre `cliente.html`, preenche, anexa fotos/documentos e aceita a LGPD. O campo **CEP** tem busca automática de endereço via BrasilAPI (`cep`, `end`, `bairro`, `cidade/UF`).
+2. O cliente abre `cliente.html`, preenche, anexa fotos/documentos e aceita a LGPD. O campo **CEP** tem busca automática de endereço via BrasilAPI (`cep`, `end`, `bairro`, `cidade/UF`); o campo **CIB** é opcional e é importado para a seção 2 do laudo.
 3. Clique em **Enviar online**. O cliente recebe um protocolo. Quando o painel está sendo servido pelo `server.js` local, o envio vai para o próprio servidor; no GitHub Pages, vai para o Supabase.
 4. No painel, use **⋯ Mais → Solicitações online** para listar e importar.
 5. O laudo é criado com os dados, fotos e documentos; os anexos podem ser baixados.
@@ -280,6 +281,7 @@ Substitua `logo.png` por outra imagem **quadrada**, de preferência com fundo tr
 
 - **PAdES/ICP-Brasil:** exige certificado e provedor; o sistema entrega hash e espaço para assinatura externa.
 - **CUB, SINAPI e índices:** CUB (Sinduscon-MG), SINAPI/MG (IBGE) e IPCA/IGP-M/INCC-DI/IGP-DI (BCB) são buscados automaticamente pelo script/workflow; para outra praça ou outro projeto-padrão, informe manualmente ou ajuste `scripts/atualizar-indices.mjs`.
+- **Sinter/CIB:** o Visualizador do Sinter (`cadastroimobiliario.economia.gov.br`) exige login gov.br (prata/ouro) e não oferece API pública de consulta; o sistema registra o CIB informado, valida o formato `AAAAAAA-D`, alerta na conferência quando ausente ou inválido e oferece o link de consulta. A partir de jan/2027 o CIB passa a ser obrigatório nas operações imobiliárias (LC 214/2025).
 - **PDF determinístico:** hoje é gerado pela impressão do navegador. Para PDF/A com paginação fixa, usar uma biblioteca/serviço de PDF.
 - **Multiusuário com perfis:** o módulo **Usuários** mantém o cadastro da equipe (nuvem ou servidor local); o acesso ao painel usa o login principal. Para contas individuais com papéis, criar usuários no Supabase Auth e políticas RLS por perfil.
 
@@ -311,6 +313,7 @@ Substitua `logo.png` por outra imagem **quadrada**, de preferência com fundo tr
 - Chauvenet (revalidado): [1000, 1010, 990, 1005, 1500] → 1500 excluído; n = 4; média 1.001,25; s 8,54; amplitude 1,4% → III.
 - Índices BCB: atualização por IPCA de comparáveis em nov/2025, jan/2026 e mai/2026 até dez/2026 → fatores 1,0482, 1,0413 e 1,0123 (último índice disponível nov/2026); qh e estatísticas recalculados; fator global 1,10 e fator por linha 1,00 aplicados corretamente.
 - CUB/SINAPI: Sinduscon-MG nov/2026 R-8 normal R$ 2.575,15/m² (reedificação de 180 m² = R$ 463.527,00); SINAPI/MG nov/2026 com desoneração R$ 1.868,82/m² e sem desoneração R$ 1.967,43/m² (reedificação de 180 m² = R$ 336.387,60).
+- Sinter/CIB: campo CIB no laudo e no formulário do cliente; normalização para maiúsculas; conferência alerta CIB ausente e formato inválido (`AAAAAAA-D`); importação da solicitação preenche o CIB.
 - API local (`server.js`): 33 verificações — health, login (senha certa/errada), laudos, solicitações, comparáveis, usuários (CRUD), bloqueio de `server.js`, `data/`, `.git`, `package.json` e 404.
 - Modo local x nuvem: painel servido por `server.js` usa o servidor local (login por senha, laudos, solicitações, usuários); servidor estático (sem `/api/health`) cai para o login da nuvem; `cliente.html` local envia online para `/api/solicitacoes` e importa no painel; busca de CEP preenche endereço/bairro/cidade.
 
@@ -322,6 +325,7 @@ Substitua `logo.png` por outra imagem **quadrada**, de preferência com fundo tr
 - ABNT NBR 14653-2:2011 — imóveis urbanos.
 - IBAPE/SP — Norma para avaliação de imóveis urbanos (2011).
 - NBR 12721 / CUB — custos de construção.
+- Sinter / CIB — Cadastro Imobiliário Brasileiro (Receita Federal; IN RFB nº 2.030/2021; LC nº 214/2025).
 - CPC art. 473 — laudo judicial (quando aplicável).
 - LGPD — Lei 13.709/2018.
 

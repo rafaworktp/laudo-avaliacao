@@ -145,6 +145,7 @@ docker run -d -p 8787:8787 -e ADMIN_PASSWORD=SUA_SENHA -e PUBLIC_URL=https://seu
 - [x] CRUD de usuários, lista de laudos e lista de solicitações testados.
 - [x] Frontend publicado na conta `rafaworktp`.
 - [x] Índices automáticos (BCB), CUB (Sinduscon-MG) e SINAPI/MG (IBGE) com `indices.json` e workflow semanal.
+- [x] Campos CIB (Sinter/RFB) no laudo e no formulário do cliente, com validação do formato e link para consulta.
 - [ ] Fazer o push das alterações de índices/CUB/SINAPI para ativar o workflow no GitHub.
 - [x] Supabase da Kathleen mantido ativo; projeto `Pdental` existente não foi alterado.
 - [x] Conta/repositório antigo do Bruno mantido intacto, sem exclusão (conforme solicitado).

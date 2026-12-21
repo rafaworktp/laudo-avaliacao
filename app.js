@@ -1268,6 +1268,9 @@
     if (!val('documentos')) warn.push('Documentação utilizada não informada');
     if (!val('ass_art')) warn.push('ART/RRT não informada');
     if (!val('ass_cpf')) warn.push('CPF do responsável técnico não informado');
+    const cibVal = val('cib');
+    if (!cibVal) warn.push('CIB do imóvel não informado (Cadastro Imobiliário Brasileiro — Sinter/RFB)');
+    else if (!/^[A-Za-z0-9]{7}-[A-Za-z0-9]$/.test(cibVal)) warn.push('CIB fora do formato AAAAAAA-D: ' + cibVal);
 
     const n = N('st_n_uti');
     if (isFinite(n) && n < 3) err.push('Amostra insuficiente: n = ' + n + ' (mínimo 3 no grau I)');
@@ -2117,6 +2120,7 @@
       end: [endFull, ...extras].filter(Boolean).join(' — '),
       tipo_imovel: c.tipo_imovel || '',
       matricula: c.matricula || '',
+      cib: String(c.cib || '').trim().toUpperCase(),
       insc_mun: c.insc_mun || '',
       area_terreno: c.area_terreno || '',
       area_constr: c.area_constr || '',
@@ -2231,6 +2235,7 @@
   // ---------- events ----------
   document.addEventListener('input', e => {
     const el = e.target;
+    if (el.name === 'd[cib]') el.value = String(el.value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 9);
     if (el.dataset && el.dataset.k === 'vu') el.dataset.manual = String(el.value || '').trim() === '' ? '' : '1';
     if (el.dataset && ['q', 'fo', 'fa', 'fc', 'fp', 'fl', 'ft', 'fat'].includes(el.dataset.k)) el.dataset.auto = '';
     if (el.dataset && el.dataset.k === 'fat') el.dataset.manual = String(el.value || '').trim() === '' ? '' : '1';
