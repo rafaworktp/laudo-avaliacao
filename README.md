@@ -3,6 +3,11 @@
 Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo método comparativo direto (NBR 14653-1:2019 / NBR 14653-2:2011), com:
 
 - **cálculo automático** por fatores ou por regressão linear (OLS);
+- **busca de modelos** (combinações de variáveis × linear/semilog/log-log, ordenadas por R² ajustado) e **pressupostos estatísticos** (Shapiro-Wilk, Jarque-Bera, Breusch-Pagan, White, correlação/VIF, resíduos > 2σ, Cook, sinais esperados);
+- **gráficos automáticos no laudo** (qh por comparável, boxplot, observado × previsto, resíduos padronizados);
+- **importação de comparáveis por CSV ou colando do Excel** e **exportação do laudo em Word (.doc)**;
+- **conferência com “para subir de grau”** (o que falta para atingir o próximo grau);
+- **PWA offline** com fotos de vistoria com data/hora e **coordenadas GPS**;
 - **atualização automática** dos comparáveis por índices oficiais do BCB (IPCA, IGP-M, INCC-DI, IGP-DI), com fator por comparável (coluna **Fat**);
 - **CUB** (Sinduscon-MG) e **SINAPI** (IBGE/MG) buscados automaticamente para a reedificação;
 - **CIB — Cadastro Imobiliário Brasileiro (Sinter/RFB)** no laudo e no formulário do cliente, com validação do formato `AAAAAAA-D` e link para o Visualizador do Sinter;
@@ -64,6 +69,7 @@ No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 | `config.js` | Empresa, engenheiro, cidade, WhatsApp e credenciais públicas do Supabase. |
 | `logo.png` | Logo da engenheira (sidebar, hero, timbre e formulário do cliente). |
 | `indices.json` | Séries mensais do BCB (IPCA, IGP-M, INCC-DI, IGP-DI), CUB (Sinduscon-MG) e SINAPI (IBGE/MG) usados na atualização automática. |
+| `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png` | PWA: instalação no celular/desktop e cache offline do app (service worker). |
 | `scripts/atualizar-indices.mjs` | Busca os índices no BCB, o CUB no Sinduscon-MG e o SINAPI no IBGE e regrava `indices.json`. |
 | `.github/workflows/atualizar-indices.yml` | Executa o script semanalmente (segunda-feira) e commita `indices.json` se houver mudança. |
 | `server.js` | Servidor Node.js opcional (modo local/legado), com laudos, solicitações, comparáveis e usuários em `data/`. |
@@ -188,6 +194,31 @@ Preencha a tabela **5.0.1** (idade, conservação 1–5, esquina, topografia, di
 - O workflow `.github/workflows/atualizar-indices.yml` roda toda segunda-feira e faz commit do `indices.json` quando algo muda (o GitHub Pages republica sozinho).
 - Para atualizar manualmente: `npm run atualizar:indices` (ou `node scripts/atualizar-indices.mjs`). Se uma fonte falhar, o script mantém os dados anteriores daquele bloco.
 - Fontes: `api.bcb.gov.br` (SGS), `sinduscon-mg.org.br/cub` (PDF oficial) e `servicodados.ibge.gov.br` (SINAPI, tabelas 2296 e 6586).
+
+## 5.2 Busca de modelos, pressupostos e gráficos
+
+- **Buscar melhores modelos** (seção 7.4.4.4): testa todas as combinações de variáveis disponíveis (até o limite n/3) nos modelos linear, semilog e log-log, e lista as 12 melhores por R² ajustado, com p(t) máximo, p(F), amplitude e grau estimado. O botão **Usar** aplica o modelo escolhido (ajuste direto, sem seleção backward).
+- **Pressupostos estatísticos (OLS)** ficam na tabela logo abaixo do botão:
+  - normalidade dos resíduos: **Shapiro-Wilk** (Royston, mesma formulação do scipy) e **Jarque-Bera**;
+  - homocedasticidade: **Breusch-Pagan** (Koenker) e **White** (termos quadráticos e cruzados, sem termos redundantes);
+  - multicolinearidade: VIF e matriz de correlação (alerta para |r| > 0,80);
+  - outliers: resíduo padronizado > 2σ; pontos influentes: Cook > 1 e leverage > 2p/n;
+  - sinais esperados dos coeficientes (Idade −, Padrão +, Conservação −, Esquina +, Distância −).
+  Os resultados entram na conferência (alertas), na memória de cálculo e na tabela impressa.
+- **Gráficos automáticos (SVG)** na seção 7.5:
+  - por fatores: barras dos qh por comparável (com linha da média) e boxplot da distribuição;
+  - por regressão: observado × previsto (com reta de 45°) e resíduos padronizados por observação (±2σ).
+- **Para subir de grau** (na conferência): mostra o grau atual, o próximo grau e exatamente o que falta (pontuação, itens obrigatórios, n mínimo, amplitude do IC, pré-requisitos 9.2.1.1).
+
+## 5.3 Importar comparáveis (CSV / Excel) e exportar Word
+
+- **Importar comparáveis (CSV)** e **Colar do Excel** (seção 5): aceitam CSV com `;` ou `,`, texto separado por tabulação e cabeçalhos reconhecidos (`end, fonte, tipo, data, at, ac, padrao, conserv, preco, vu`) ou colunas na ordem padrão. Datas `dd/mm/aaaa` ou `aaaa-mm-dd`; valores no formato brasileiro (`250.000,00`) são convertidos. As linhas são adicionadas à tabela 5 e o cálculo é atualizado.
+- **Exportar Word (.doc)** (menu ⋯ Mais): gera um documento HTML compatível com Word, com os valores dos campos, tabelas, textos, fotos e gráficos convertidos para imagem (o arquivo abre no Word e pode ser salvo como .docx). O PDF continua sendo gerado pela impressão do navegador.
+
+## 5.4 PWA e fotos com GPS
+
+- O app registra `sw.js` e pode ser instalado no celular/desktop (Adicionar à tela inicial / Instalar app). O app shell fica em cache para abrir offline; `indices.json` usa rede primeiro e cache como reserva. APIs externas (BCB, IBGE, BrasilAPI) não são interceptadas.
+- Ao adicionar fotos no laudo, o navegador solicita a localização e tenta gravar **data/hora e coordenadas GPS (com precisão em metros)** em cada foto; a legenda e esses dados aparecem no registro fotográfico e são salvos junto com o laudo. Sem permissão de localização, grava apenas a data/hora.
 
 ---
 
@@ -314,6 +345,14 @@ Substitua `logo.png` por outra imagem **quadrada**, de preferência com fundo tr
 - Índices BCB: atualização por IPCA de comparáveis em nov/2025, jan/2026 e mai/2026 até dez/2026 → fatores 1,0482, 1,0413 e 1,0123 (último índice disponível nov/2026); qh e estatísticas recalculados; fator global 1,10 e fator por linha 1,00 aplicados corretamente.
 - CUB/SINAPI: Sinduscon-MG nov/2026 R-8 normal R$ 2.575,15/m² (reedificação de 180 m² = R$ 463.527,00); SINAPI/MG nov/2026 com desoneração R$ 1.868,82/m² e sem desoneração R$ 1.967,43/m² (reedificação de 180 m² = R$ 336.387,60).
 - Sinter/CIB: campo CIB no laudo e no formulário do cliente; normalização para maiúsculas; conferência alerta CIB ausente e formato inválido (`AAAAAAA-D`); importação da solicitação preenche o CIB.
+- Busca de modelos (OLS): 12 modelos retornados no conjunto sintético; modelo semilog (Área, Idade, Esquina) com R² ajustado 0,9984; aplicação do 2º modelo (semilog Área, Idade) → R² ajustado 0,9890, previsão R$ 300.696,24, grau II.
+- Pressupostos OLS conferidos contra scipy 1.18/numpy 2.5 no mesmo conjunto: Shapiro-Wilk W 0,9454 p 0,5715; Jarque-Bera 0,3411 p 0,8432; Breusch-Pagan LM 5,4023 p 0,1446; White LM 10,4229 gl 8 p 0,2366; resíduos padronizados e Cook idênticos.
+- Gráficos: fatores geram 2 SVGs (barras dos qh e boxplot); regressão gera 2 SVGs (observado × previsto e resíduos); exportação Word converte os gráficos em PNG.
+- Importação: colar do Excel (tabulação) e CSV com `;` + cabeçalho + número `250.000,00` → 5 comparáveis importados, média 1.044,56, valor R$ 313.368,00.
+- Word: exportação gera `.doc` (~124 KB) sem inputs/templates/SVG remanescentes, com logo, gráficos, memória de cálculo e tabelas.
+- PWA: service worker ativo, cache `laudo-avaliacao-v2` com index, app, cliente, config, logo, ícones, índices e manifest.
+- Fotos com GPS: geolocalização simulada (-21,2531 / -45,0752 ±14 m) → metadados exibidos (“21/12/2026 18:27 · -21.253100, -45.075200 (±14 m)”) e persistidos no laudo salvo.
+- Conferência “Para subir de grau”: grau II → III mostrou “9 de 10 pontos” e “Item 2 (n): n = 5 → precisa n ≥ 12”.
 - API local (`server.js`): 33 verificações — health, login (senha certa/errada), laudos, solicitações, comparáveis, usuários (CRUD), bloqueio de `server.js`, `data/`, `.git`, `package.json` e 404.
 - Modo local x nuvem: painel servido por `server.js` usa o servidor local (login por senha, laudos, solicitações, usuários); servidor estático (sem `/api/health`) cai para o login da nuvem; `cliente.html` local envia online para `/api/solicitacoes` e importa no painel; busca de CEP preenche endereço/bairro/cidade.
 

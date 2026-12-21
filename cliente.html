@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Solicitação de Avaliação de Imóvel</title>
 <link rel="icon" type="image/png" href="logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b6b5c">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--azul:#1F3864;--azul2:#2e75b6;--cinza:#F2F2F2;--borda:#c5cad3;--ok:#1e7e34;--erro:#b00020;--aviso:#8a5a00}
 *{box-sizing:border-box}
@@ -803,6 +806,9 @@ button.ok:hover{background:#084c42;border-color:#084c42}
 
   restaurarLocal();
   atualizaProgresso();
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
 })();
 </script>
 </body>

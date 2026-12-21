@@ -1,0 +1,17 @@
+{
+  "name": "LaudoAvaliacao — Avaliação Imobiliária",
+  "short_name": "LaudoAvaliacao",
+  "description": "Laudo de avaliação imobiliária (NBR 14653) com cálculo por fatores e regressão, índices BCB, CUB, SINAPI, CIB/Sinter e vistoria em campo.",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#0b6b5c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

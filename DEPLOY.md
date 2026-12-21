@@ -76,7 +76,7 @@ git push
 O projeto está preparado para o Cloudflare Pages:
 
 - `package.json`, `wrangler.toml`, `scripts/build-pages.mjs` e `_headers`;
-- `npm run build:pages` gera `dist/` com `index.html`, `app.js`, `cliente.html`, `config.js`, `logo.png`, `indices.json` e `_headers`;
+- `npm run build:pages` gera `dist/` com `index.html`, `app.js`, `cliente.html`, `config.js`, `logo.png`, `icon-192.png`, `icon-512.png`, `indices.json`, `manifest.webmanifest`, `sw.js` e `_headers`;
 - `wrangler login` (ou `npx wrangler login`) e depois `npm run deploy:pages`;
 - URL prevista: `https://laudo-avaliacao.pages.dev` (confirmar no painel).
 
@@ -146,6 +146,7 @@ docker run -d -p 8787:8787 -e ADMIN_PASSWORD=SUA_SENHA -e PUBLIC_URL=https://seu
 - [x] Frontend publicado na conta `rafaworktp`.
 - [x] Índices automáticos (BCB), CUB (Sinduscon-MG) e SINAPI/MG (IBGE) com `indices.json` e workflow semanal.
 - [x] Campos CIB (Sinter/RFB) no laudo e no formulário do cliente, com validação do formato e link para consulta.
+- [x] Lote 1: busca de modelos, pressupostos estatísticos, gráficos SVG, importação CSV/Excel, exportação Word (.doc), “para subir de grau”, PWA offline e fotos com GPS.
 - [ ] Fazer o push das alterações de índices/CUB/SINAPI para ativar o workflow no GitHub.
 - [x] Supabase da Kathleen mantido ativo; projeto `Pdental` existente não foi alterado.
 - [x] Conta/repositório antigo do Bruno mantido intacto, sem exclusão (conforme solicitado).

@@ -165,7 +165,154 @@
         } catch (e) { vif[j] = NaN; }
       }
     }
-    return { n, p, beta, se, t, pval, r2, adj, f, pf, mse, resid, lev, cook, dw, vif, inv };
+    return { n, p, beta, se, t, pval, r2, adj, f, pf, mse, resid, lev, cook, dw, vif, inv, X, y, fitted };
+  }
+
+  // ===================== pressupostos estatísticos (diagnóstico OLS) =====================
+  const erf = x => {
+    const s = x < 0 ? -1 : 1; x = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * x);
+    const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return s * y;
+  };
+  const normCdf = z => 0.5 * (1 + erf(z / Math.SQRT2));
+  function gammaincQ(a, x) {
+    if (!(a > 0) || !(x > 0)) return x <= 0 ? 1 : NaN;
+    const eps = 1e-14, maxIter = 500;
+    if (x < a + 1) {
+      let ap = a, sum = 1 / a, del = sum;
+      for (let n = 1; n <= maxIter; n++) {
+        ap += 1; del *= x / ap; sum += del;
+        if (Math.abs(del) < Math.abs(sum) * eps) break;
+      }
+      const P = sum * Math.exp(-x + a * Math.log(x) - lgamma(a));
+      return clamp(1 - P, 0, 1);
+    }
+    let b = x + 1 - a, c = 1 / 1e-300, d = 1 / b, h = d;
+    for (let i = 1; i <= maxIter; i++) {
+      const an = -i * (i - a);
+      b += 2;
+      d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300;
+      c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+      d = 1 / d;
+      const del = d * c; h *= del;
+      if (Math.abs(del - 1) < eps) break;
+    }
+    return clamp(Math.exp(-x + a * Math.log(x) - lgamma(a)) * h, 0, 1);
+  }
+  const chi2P = (x, df) => (isFinite(x) && df > 0) ? (x <= 0 ? 1 : gammaincQ(df / 2, x / 2)) : NaN;
+
+  // Shapiro-Wilk (Royston 1993/1995, mesma formulação do scipy) — válido para n >= 3
+  function shapiroWilk(vals) {
+    const n = vals.length;
+    if (n < 3) return { W: NaN, p: NaN };
+    const x = vals.slice().sort((a, b) => a - b);
+    const mean = x.reduce((a, b) => a + b, 0) / n;
+    const ssq = x.reduce((a, b) => a + (b - mean) ** 2, 0);
+    if (!(ssq > 0)) return { W: 1, p: 1 };
+    if (n === 3) {
+      const c = Math.SQRT1_2, a = [-c, 0, c];
+      const W = clamp((a.reduce((s, ai, i) => s + ai * x[i], 0) ** 2) / ssq, 0.75, 1);
+      return { W, p: clamp(1 - 6 / Math.PI * Math.acos(Math.sqrt(W)), 0, 1) };
+    }
+    const m = Array.from({ length: n }, (_, i) => invNorm((i + 1 - 0.375) / (n + 0.25)));
+    const mTm = m.reduce((a, b) => a + b * b, 0);
+    const c = m.map(v => v / Math.sqrt(mTm));
+    const mn = m[n - 1], mnm1 = m[n - 2], cn = c[n - 1], cnm1 = c[n - 2];
+    const u = 1 / Math.sqrt(n);
+    const an = cn + 0.221157 * u - 0.147981 * u ** 2 - 2.071190 * u ** 3 + 4.434685 * u ** 4 - 2.706056 * u ** 5;
+    const anm1 = cnm1 + 0.042981 * u - 0.293762 * u ** 2 - 1.752461 * u ** 3 + 5.682633 * u ** 4 - 3.582633 * u ** 5;
+    const phi = n <= 5 ? (mTm - 2 * mn ** 2) / (1 - 2 * an ** 2) : (mTm - 2 * mn ** 2 - 2 * mnm1 ** 2) / (1 - 2 * an ** 2 - 2 * anm1 ** 2);
+    const a = m.map(v => v / Math.sqrt(phi));
+    if (n > 5) { a[n - 2] = anm1; a[1] = -anm1; }
+    a[n - 1] = an; a[0] = -an;
+    const W = clamp((a.reduce((s, ai, i) => s + ai * x[i], 0) ** 2) / ssq, 0, 1);
+    let p;
+    if (n <= 11) {
+      const gamma = 0.459 * n - 2.273;
+      const gW = -Math.log(Math.max(1e-300, gamma - Math.log(Math.max(1e-300, 1 - W))));
+      const mu = 0.5440 - 0.39978 * n + 0.025054 * n * n - 0.0006714 * n ** 3;
+      const sigma = Math.exp(1.3822 - 0.77857 * n + 0.062767 * n * n - 0.0020322 * n ** 3);
+      p = normCdf(-(gW - mu) / sigma);
+    } else {
+      const lu = Math.log(n);
+      const mu = -1.5861 - 0.31082 * lu - 0.083751 * lu * lu + 0.0038915 * lu ** 3;
+      const sigma = Math.exp(-0.4803 - 0.082676 * lu + 0.0030302 * lu * lu);
+      p = normCdf(-((Math.log(Math.max(1e-300, 1 - W)) - mu) / sigma));
+    }
+    return { W, p: clamp(p, 0, 1) };
+  }
+  function jarqueBera(resid) {
+    const n = resid.length;
+    if (n < 4) return { stat: NaN, p: NaN, skew: NaN, kurt: NaN };
+    const mean = resid.reduce((a, b) => a + b, 0) / n;
+    const m2 = resid.reduce((a, b) => a + (b - mean) ** 2, 0) / n;
+    if (!(m2 > 0)) return { stat: 0, p: 1, skew: 0, kurt: 0 };
+    const m3 = resid.reduce((a, b) => a + (b - mean) ** 3, 0) / n;
+    const m4 = resid.reduce((a, b) => a + (b - mean) ** 4, 0) / n;
+    const skew = m3 / Math.pow(m2, 1.5), kurt = m4 / (m2 * m2) - 3;
+    const stat = n / 6 * (skew * skew + (kurt * kurt) / 4);
+    return { stat, p: Math.exp(-stat / 2), skew, kurt };
+  }
+  function breuschPagan(fit) {
+    const u2 = fit.resid.map(e => e * e);
+    try {
+      const aux = olsFit(fit.X, u2, { skipVif: true });
+      const lm = fit.n * aux.r2;
+      const df = fit.p - 1;
+      return { lm, df, p: chi2P(lm, df) };
+    } catch (e) { return { lm: NaN, df: fit.p - 1, p: NaN }; }
+  }
+  function whiteTest(fit) {
+    const k = fit.p - 1;
+    const cols = [];
+    const add = arr => {
+      if (new Set(arr.map(v => (+v).toFixed(8))).size < 2) return;
+      if (cols.some(c => { const r = corrPearson(c, arr); return isFinite(r) && Math.abs(Math.abs(r) - 1) < 1e-9; })) return;
+      cols.push(arr);
+    };
+    for (let j = 1; j <= k; j++) add(fit.X.map(r => r[j]));
+    for (let j = 1; j <= k; j++) {
+      const vals = fit.X.map(r => r[j]);
+      if (new Set(vals.map(v => (+v).toFixed(8))).size > 2) add(vals.map(v => v * v));
+    }
+    for (let j = 1; j <= k; j++) for (let l = j + 1; l <= k; l++) add(fit.X.map(r => r[j] * r[l]));
+    const rows = fit.X.map((_, i) => [1, ...cols.map(c => c[i])]);
+    const df = cols.length;
+    if (fit.n <= df + 2) return { lm: NaN, df, p: NaN };
+    try {
+      const aux = olsFit(rows, fit.resid.map(e => e * e), { skipVif: true });
+      const lm = fit.n * aux.r2;
+      return { lm, df, p: chi2P(lm, df) };
+    } catch (e) { return { lm: NaN, df, p: NaN }; }
+  }
+  function corrPearson(a, b) {
+    const n = a.length, ma = a.reduce((x, y) => x + y, 0) / n, mb = b.reduce((x, y) => x + y, 0) / n;
+    let sa = 0, sb = 0, sab = 0;
+    for (let i = 0; i < n; i++) { const da = a[i] - ma, db = b[i] - mb; sa += da * da; sb += db * db; sab += da * db; }
+    return sa > 0 && sb > 0 ? sab / Math.sqrt(sa * sb) : NaN;
+  }
+  function olsDiagnostics(fit, vars) {
+    const k = vars.length;
+    const sw = fit.n >= 6 ? shapiroWilk(fit.resid) : { W: NaN, p: NaN };
+    const jb = jarqueBera(fit.resid);
+    const bp = breuschPagan(fit);
+    const wh = whiteTest(fit);
+    const corr = [];
+    for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
+      const xi = fit.X.map(r => r[i + 1]), xj = fit.X.map(r => r[j + 1]);
+      corr.push({ a: vars[i].name, b: vars[j].name, r: corrPearson(xi, xj) });
+    }
+    const maxCorr = corr.reduce((m, c) => Math.abs(c.r) > Math.abs(m.r) ? c : m, { r: 0 });
+    const stdRes = fit.resid.map((e, i) => e / Math.sqrt(fit.mse * Math.max(1e-12, 1 - fit.lev[i])));
+    const outliers = stdRes.map((z, i) => ({ i: i + 1, z })).filter(o => Math.abs(o.z) > 2);
+    const cooks = fit.cook.map((c, i) => ({ i: i + 1, c })).filter(o => o.c > 1);
+    const levHigh = fit.lev.map((h, i) => ({ i: i + 1, h })).filter(o => o.h > 2 * fit.p / fit.n);
+    const esperado = { area: 0, idade: -1, padrao: 1, conserv: -1, esquina: 1, distancia: -1 };
+    const sinais = vars.map((v, j) => ({ nome: v.name, coef: fit.beta[j + 1], esperado: esperado[v.key] || 0 })).filter(s => s.esperado !== 0);
+    const sinaisRuins = sinais.filter(s => Math.sign(s.coef) !== s.esperado);
+    const vifs = fit.vif.slice(1).filter(isFinite);
+    return { sw, jb, bp, wh, corr, maxCorr, stdRes, outliers, cooks, levHigh, sinais, sinaisRuins, vifMax: vifs.length ? Math.max(...vifs) : NaN };
   }
 
   function mapPadrao(v) {
@@ -380,30 +527,7 @@
     return { ok: true, fit, vars, cen: back(yhat), inf: back(lo), sup: back(hi), sePred, t80 };
   }
 
-  function runOLS(auto) {
-    const data = buildRegression();
-    if (!data.ok) return data;
-    const model = (F('ols_modelo') || {}).value || 'semilog';
-    let vars = data.vars.slice();
-    const dropped = [];
-    let last = null;
-    // seleção backward: remove a variável menos significativa até p ≤ 10% (ou sobrar 1)
-    while (vars.length) {
-      const r = fitOLS(data.rows, vars, data.subject, model);
-      if (!r.ok) {
-        if (vars.length > 1) { dropped.push(vars.pop().name); continue; }
-        return r;
-      }
-      last = r;
-      const pvals = r.fit.pval.slice(1);
-      if (vars.length <= 1) break;
-      let worst = -1, wi = -1;
-      pvals.forEach((p, i) => { if (isFinite(p) && p > worst) { worst = p; wi = i; } });
-      if (wi < 0 || worst <= 0.10) break;
-      dropped.push(vars[wi].name);
-      vars.splice(wi, 1);
-    }
-    if (!last) return { ok: false, erro: 'não foi possível ajustar o modelo' };
+  function aplicarResultadoOLS(data, vars, model, last, dropped, auto) {
     const fit = last.fit;
     const cen = last.cen, inf = last.inf, sup = last.sup;
     S('ig_n', fit.n, 0); S('ig_k', fit.p - 1, 0);
@@ -436,7 +560,115 @@
       const radio = document.querySelector('input[name="d[tratamento]"][value="estatistico"]');
       if (radio) radio.checked = true;
     }
-    return { ok: true, cen, inf, sup, fit, model, vars, dropped, n: fit.n, k: fit.p - 1, r2: fit.r2, adj: fit.adj, f: fit.f, pf: fit.pf, dw: fit.dw, amp: cen > 0 ? (sup - inf) / cen * 100 : NaN };
+    const diag = olsDiagnostics(fit, vars);
+    window.__ols = { ok: true, cen, inf, sup, fit, model, vars, dropped, diag, rows: data.rows, subject: data.subject, n: fit.n, k: fit.p - 1, r2: fit.r2, adj: fit.adj, f: fit.f, pf: fit.pf, dw: fit.dw, amp: cen > 0 ? (sup - inf) / cen * 100 : NaN };
+    renderOlsDiag();
+    return window.__ols;
+  }
+
+  function runOLS(auto, opts) {
+    opts = opts || {};
+    window.__ols = null;
+    const data = buildRegression();
+    if (!data.ok) { renderOlsDiag(); return data; }
+    const model = opts.model || (F('ols_modelo') || {}).value || 'semilog';
+    let vars = opts.vars ? opts.vars.slice() : data.vars.slice();
+    const dropped = [];
+    let last = null;
+    if (opts.vars) {
+      // modelo escolhido na busca: ajuste direto, sem seleção backward
+      const r = fitOLS(data.rows, vars, data.subject, model);
+      if (!r.ok) { renderOlsDiag(); return r; }
+      last = r;
+    } else {
+      // seleção backward: remove a variável menos significativa até p ≤ 10% (ou sobrar 1)
+      while (vars.length) {
+        const r = fitOLS(data.rows, vars, data.subject, model);
+        if (!r.ok) {
+          if (vars.length > 1) { dropped.push(vars.pop().name); continue; }
+          renderOlsDiag(); return r;
+        }
+        last = r;
+        const pvals = r.fit.pval.slice(1);
+        if (vars.length <= 1) break;
+        let worst = -1, wi = -1;
+        pvals.forEach((p, i) => { if (isFinite(p) && p > worst) { worst = p; wi = i; } });
+        if (wi < 0 || worst <= 0.10) break;
+        dropped.push(vars[wi].name);
+        vars.splice(wi, 1);
+      }
+    }
+    if (!last) { renderOlsDiag(); return { ok: false, erro: 'não foi possível ajustar o modelo' }; }
+    return aplicarResultadoOLS(data, vars, model, last, dropped, auto);
+  }
+
+  // busca de modelos: combinações de variáveis × linear/semilog/log-log, ordenadas por R² ajustado
+  function buscarModelos() {
+    const data = buildRegression();
+    if (!data.ok) { alert(data.erro); return; }
+    const cand = data.vars.slice(0, 6);
+    const maxK = Math.min(6, Math.floor(data.n / 3) - 1);
+    if (maxK < 1) { alert('n insuficiente para a busca de modelos.'); return; }
+    const models = ['linear', 'semilog', 'loglog'];
+    const out = [];
+    const temFonteEnd = rowsOf('amostra').every(tr => String((tr.querySelector('[data-k=fonte]') || {}).value || '').trim() !== '' && String((tr.querySelector('[data-k=end]') || {}).value || '').trim() !== '');
+    const areaSubj = subjectArea(), benSubj = N('c_b'), benOk = isFinite(benSubj) ? benSubj : 0;
+    for (let mask = 1; mask < (1 << cand.length); mask++) {
+      const vars = cand.filter((_, i) => mask & (1 << i));
+      if (vars.length > maxK) continue;
+      for (const model of models) {
+        const r = fitOLS(data.rows, vars, data.subject, model);
+        if (!r.ok) continue;
+        const fit = r.fit;
+        const pvals = fit.pval.slice(1).filter(isFinite);
+        const maxP = pvals.length ? Math.max(...pvals) : NaN;
+        const amp = r.cen > 0 ? (r.sup - r.inf) / r.cen * 100 : NaN;
+        const q = vars.length + 1;
+        const rg1 = 2;
+        const rg2 = fit.n >= 6 * q ? 3 : fit.n >= 4 * q ? 2 : fit.n >= 3 * q ? 1 : 0;
+        const rg3 = temFonteEnd ? 2 : 1;
+        let fora = 0;
+        vars.forEach(v => { const vals = data.rows.map(v.value); const sv = data.subject[v.key]; if (sv < Math.min(...vals) || sv > Math.max(...vals)) fora++; });
+        const rg4 = fora === 0 ? 3 : fora === 1 ? 2 : 1;
+        const rg5 = maxP <= 0.10 ? 3 : maxP <= 0.20 ? 2 : maxP <= 0.30 ? 1 : 0;
+        const rg6 = fit.pf <= 0.01 ? 3 : fit.pf <= 0.02 ? 2 : fit.pf <= 0.05 ? 1 : 0;
+        const pts = rg1 + rg2 + rg3 + rg4 + rg5 + rg6;
+        const mand = [rg2, rg4, rg5, rg6], others = [rg1, rg3];
+        let grau = '—';
+        if (pts >= 16 && mand.every(x => x === 3) && others.every(x => x >= 2)) grau = 'III*';
+        else if (pts >= 10 && mand.every(x => x >= 2) && others.every(x => x >= 1)) grau = 'II';
+        else if (pts >= 6 && [rg1, rg2, rg3, rg4, rg5, rg6].every(x => x >= 1)) grau = 'I';
+        const cenTotal = isFinite(areaSubj) && areaSubj > 0 ? r.cen * areaSubj + benOk : NaN;
+        out.push({ model, vars, fit: r.fit, n: fit.n, k: vars.length, r2: fit.r2, adj: fit.adj, f: fit.f, pf: fit.pf, maxP, amp, pts, grau, fora, cenTotal, cen: r.cen });
+      }
+    }
+    out.sort((a, b) => (b.adj - a.adj) || (b.grau > a.grau ? 1 : -1));
+    window.__modelos = out.slice(0, 12);
+    renderModelos();
+  }
+  function renderModelos() {
+    const box = document.getElementById('modelos-lista');
+    if (!box) return;
+    const list = window.__modelos || [];
+    if (!list.length) { box.innerHTML = ''; return; }
+    const modeloNome = { linear: 'Linear', semilog: 'Semilog (ln Y)', loglog: 'Log-log' };
+    box.innerHTML = '<p class="ajuda">' + list.length + ' melhores modelos (de todas as combinações testadas). *Grau III estimado — confirme os pré-requisitos 9.2.1.1 (item 1 e documentação).</p>' +
+      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Modelo</th><th>Variáveis</th><th>R² aj.</th><th>p(t) máx.</th><th>p(F)</th><th>Amplitude</th><th>Grau est.</th><th></th></tr></thead><tbody>' +
+      list.map((r, i) => '<tr><td>' + modeloNome[r.model] + '</td><td>' + esc(r.vars.map(v => v.name).join(', ')) + '</td><td>' + fmtNum(r.adj, 4) + '</td><td>' + (isFinite(r.maxP) ? fmtNum(r.maxP * 100, 2) + '%' : '—') + '</td><td>' + (isFinite(r.pf) ? fmtNum(r.pf * 100, 2) + '%' : '—') + '</td><td>' + (isFinite(r.amp) ? fmtNum(r.amp, 1) + '%' : '—') + '</td><td><span class="status-badge ' + (r.grau.startsWith('III') ? 'final' : 'draft') + '">' + r.grau + '</span></td><td><button type="button" class="sec" data-usar-modelo="' + i + '">Usar</button></td></tr>').join('') +
+      '</tbody></table></div>';
+  }
+  function usarModelo(i) {
+    const r = (window.__modelos || [])[i];
+    if (!r) return;
+    const data = buildRegression();
+    if (!data.ok) { alert(data.erro); return; }
+    if (F('ols_modelo')) F('ols_modelo').value = r.model;
+    const res = aplicarResultadoOLS(data, r.vars, r.model, r, [], true);
+    if (res && res.ok) {
+      tudo();
+      avisa('Modelo aplicado: ' + r.model + ' (' + r.vars.map(v => v.name).join(', ') + '); R² ajustado ' + fmtNum(r.adj, 4) + '.');
+      showToast('Modelo aplicado.');
+    }
   }
 
   function calcularTudo(forcar) {
@@ -1244,6 +1476,172 @@
     if (typeof syncResumo === 'function') syncResumo();
   }
 
+  function renderOlsDiag() {
+    const box = document.getElementById('ols-diag'); if (!box) return;
+    const ols = window.__ols;
+    if (!ols || !ols.ok || !ols.diag) { box.innerHTML = ''; return; }
+    const d = ols.diag;
+    const badge = (ok, txt) => '<span class="badge ' + (ok ? 'ok' : 'warn') + '">' + esc(txt) + '</span>';
+    const linhas = [];
+    const swOk = isFinite(d.sw.p) ? d.sw.p >= 0.05 : (isFinite(d.jb.p) ? d.jb.p >= 0.05 : true);
+    linhas.push('<tr><td>Normalidade dos resíduos</td><td>Shapiro-Wilk: ' + (isFinite(d.sw.W) ? 'W = ' + fmtNum(d.sw.W, 4) + ', p = ' + fmtNum(d.sw.p, 4) : '—') + ' · Jarque-Bera: ' + (isFinite(d.jb.stat) ? 'JB = ' + fmtNum(d.jb.stat, 3) + ', p = ' + fmtNum(d.jb.p, 4) : '—') + '</td><td>' + badge(swOk, swOk ? 'OK' : 'Atenção') + '</td></tr>');
+    const bpOk = !isFinite(d.bp.p) || d.bp.p >= 0.05;
+    linhas.push('<tr><td>Homocedasticidade</td><td>Breusch-Pagan: ' + (isFinite(d.bp.lm) ? 'LM = ' + fmtNum(d.bp.lm, 3) + ', gl = ' + d.bp.df + ', p = ' + fmtNum(d.bp.p, 4) : '—') + ' · White: ' + (isFinite(d.wh.lm) ? 'LM = ' + fmtNum(d.wh.lm, 3) + ', gl = ' + d.wh.df + ', p = ' + fmtNum(d.wh.p, 4) : '—') + '</td><td>' + badge(bpOk, bpOk ? 'OK' : 'Atenção') + '</td></tr>');
+    const corrOk = !isFinite(d.maxCorr.r) || Math.abs(d.maxCorr.r) <= 0.8;
+    const vifOk = !isFinite(d.vifMax) || d.vifMax <= 10;
+    linhas.push('<tr><td>Multicolinearidade</td><td>VIF máx. = ' + (isFinite(d.vifMax) ? fmtNum(d.vifMax, 3) : '—') + (d.corr.length ? ' · |r| máx. = ' + fmtNum(Math.abs(d.maxCorr.r), 3) + ' (' + esc(d.maxCorr.a) + ' × ' + esc(d.maxCorr.b) + ')' : '') + '</td><td>' + badge(corrOk && vifOk, corrOk && vifOk ? 'OK' : 'Atenção') + '</td></tr>');
+    const outOk = d.outliers.length === 0;
+    linhas.push('<tr><td>Outliers (resíduo padronizado &gt; 2σ)</td><td>' + (outOk ? 'Nenhum' : d.outliers.length + ' ponto(s): linha(s) ' + d.outliers.map(o => o.i + ' (z = ' + fmtNum(o.z, 2) + ')').join(', ')) + '</td><td>' + badge(outOk, outOk ? 'OK' : d.outliers.length + ' outlier(s)') + '</td></tr>');
+    linhas.push('<tr><td>Pontos influentes</td><td>Cook &gt; 1: ' + (d.cooks.length ? d.cooks.map(o => 'linha ' + o.i + ' (' + fmtNum(o.c, 2) + ')').join(', ') : 'nenhum') + ' · leverage &gt; 2p/n: ' + (d.levHigh.length ? d.levHigh.map(o => 'linha ' + o.i).join(', ') : 'nenhum') + '</td><td>' + badge(d.cooks.length === 0, d.cooks.length ? 'Atenção' : 'OK') + '</td></tr>');
+    if (d.sinais.length) linhas.push('<tr><td>Sinais esperados dos coeficientes</td><td>' + d.sinais.map(s => esc(s.nome) + ': ' + (s.coef >= 0 ? '+' : '−') + ' (esperado ' + (s.esperado > 0 ? '+' : '−') + ')').join(' · ') + '</td><td>' + badge(d.sinaisRuins.length === 0, d.sinaisRuins.length ? 'Revisar: ' + d.sinaisRuins.map(s => s.nome).join(', ') : 'OK') + '</td></tr>');
+    let corrTable = '';
+    if (d.corr.length) {
+      const names = ols.vars.map(v => v.name);
+      const cell = (a, b) => { if (a === b) return '1,000'; const c = d.corr.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)); return c ? fmtNum(c.r, 3) : '—'; };
+      corrTable = '<details class="noprint"><summary>Matriz de correlação entre variáveis</summary><div class="table-wrap"><table class="data-table"><thead><tr><th></th>' + names.map(n => '<th>' + esc(n) + '</th>').join('') + '</tr></thead><tbody>' + names.map(a => '<tr><th>' + esc(a) + '</th>' + names.map(b => '<td>' + cell(a, b) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></details>';
+    }
+    box.innerHTML = '<h5>Pressupostos estatísticos (OLS)</h5><div class="table-wrap"><table class="t tabela-mini ols-diag-table"><thead><tr><th>Pressuposto</th><th>Resultado</th><th>Situação</th></tr></thead><tbody>' + linhas.join('') + '</tbody></table></div>' + corrTable;
+  }
+
+  // ===================== gráficos automáticos (SVG) =====================
+  const svgF = v => (Math.round(v * 10) / 10).toString();
+  function graficoQh() {
+    const rows = (window.__homog && window.__homog.rows || []).filter(r => isFinite(r.qh) && r.qh > 0);
+    if (!rows.length) return '';
+    const W = 640, H = 250, mL = 58, mR = 16, mT = 14, mB = 36;
+    const vals = rows.map(r => r.qh), max = Math.max(...vals) * 1.12, min = 0;
+    const bw = (W - mL - mR) / rows.length;
+    const y = v => mT + (H - mT - mB) * (1 - (v - min) / (max - min || 1));
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" role="img" style="width:100%;height:auto">';
+    for (let i = 0; i <= 4; i++) { const v = min + (max - min) * i / 4, yy = y(v); s += '<line x1="' + mL + '" y1="' + svgF(yy) + '" x2="' + (W - mR) + '" y2="' + svgF(yy) + '" stroke="#e5e7eb"/><text x="' + (mL - 6) + '" y="' + svgF(yy + 4) + '" text-anchor="end" font-size="10" fill="#475467">' + svgF(v) + '</text>'; }
+    rows.forEach((r, i) => {
+      const x = mL + i * bw + bw * 0.18, w = bw * 0.64, yy = y(r.qh);
+      s += '<rect x="' + svgF(x) + '" y="' + svgF(yy) + '" width="' + svgF(w) + '" height="' + svgF(y(0) - yy) + '" fill="' + (r.excluded ? '#cbd5e1' : '#0b6b5c') + '"><title>' + esc('Dado ' + r.i + ': R$ ' + fmtNum(r.qh, 2) + '/m²' + (r.excluded ? ' (excluído)' : '')) + '</title></rect>';
+      s += '<text x="' + svgF(x + w / 2) + '" y="' + (H - mB + 16) + '" text-anchor="middle" font-size="10" fill="#475467">' + r.i + '</text>';
+    });
+    const mean = window.__homog.m;
+    if (isFinite(mean)) { const ym = y(mean); s += '<line x1="' + mL + '" y1="' + svgF(ym) + '" x2="' + (W - mR) + '" y2="' + svgF(ym) + '" stroke="#b54708" stroke-dasharray="5 4"/><text x="' + (W - mR - 4) + '" y="' + svgF(ym - 5) + '" text-anchor="end" font-size="10" fill="#b54708">média ' + fmtNum(mean, 2) + '</text>'; }
+    s += '<text x="' + (W / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-size="10" fill="#475467">Comparável (nº do dado)</text>';
+    s += '</svg>';
+    return '<figure class="grafico"><figcaption>Figura 1 — Valores homogeneizados (qh) por comparável, em R$/m².</figcaption>' + s + '</figure>';
+  }
+  function graficoBoxplot() {
+    const rows = (window.__homog && window.__homog.rows || []).filter(r => !r.excluded && isFinite(r.qh)).map(r => r.qh).sort((a, b) => a - b);
+    if (rows.length < 2) return '';
+    const q = p => { const pos = (rows.length - 1) * p, lo = Math.floor(pos), hi = Math.ceil(pos); return rows[lo] + (rows[hi] - rows[lo]) * (pos - lo); };
+    const min = rows[0], q1 = q(0.25), med = q(0.5), q3 = q(0.75), max = rows[rows.length - 1];
+    const W = 640, H = 150, mL = 58, mR = 16, cy = 58, h = 44;
+    const lo = min - (max - min) * 0.08, hi = max + (max - min) * 0.08;
+    const x = v => mL + (W - mL - mR) * ((v - lo) / (hi - lo || 1));
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" role="img" style="width:100%;height:auto">';
+    s += '<line x1="' + svgF(x(min)) + '" y1="' + cy + '" x2="' + svgF(x(q1)) + '" y2="' + cy + '" stroke="#0b6b5c"/><line x1="' + svgF(x(q3)) + '" y1="' + cy + '" x2="' + svgF(x(max)) + '" y2="' + cy + '" stroke="#0b6b5c"/>';
+    s += '<line x1="' + svgF(x(min)) + '" y1="' + (cy - 14) + '" x2="' + svgF(x(min)) + '" y2="' + (cy + 14) + '" stroke="#0b6b5c"/><line x1="' + svgF(x(max)) + '" y1="' + (cy - 14) + '" x2="' + svgF(x(max)) + '" y2="' + (cy + 14) + '" stroke="#0b6b5c"/>';
+    s += '<rect x="' + svgF(x(q1)) + '" y="' + (cy - h / 2) + '" width="' + svgF(Math.max(1, x(q3) - x(q1))) + '" height="' + h + '" fill="#d1fae5" stroke="#0b6b5c"/>';
+    s += '<line x1="' + svgF(x(med)) + '" y1="' + (cy - h / 2) + '" x2="' + svgF(x(med)) + '" y2="' + (cy + h / 2) + '" stroke="#0b6b5c" stroke-width="2"/>';
+    rows.forEach((v, i) => { s += '<circle cx="' + svgF(x(v)) + '" cy="' + svgF(cy + ((i % 3) - 1) * 10) + '" r="2.6" fill="#0b6b5c" opacity=".55"/>'; });
+    [[min, 'mín'], [q1, 'Q1'], [med, 'mediana'], [q3, 'Q3'], [max, 'máx']].forEach(([v, lab]) => { s += '<text x="' + svgF(x(v)) + '" y="' + (H - 18) + '" text-anchor="middle" font-size="10" fill="#475467">' + lab + '<tspan x="' + svgF(x(v)) + '" dy="12">' + fmtNum(v, 2) + '</tspan></text>'; });
+    s += '</svg>';
+    return '<figure class="grafico"><figcaption>Figura 2 — Distribuição dos valores homogeneizados (boxplot, R$/m²).</figcaption>' + s + '</figure>';
+  }
+  function graficoObsPrevisto(ols) {
+    const model = ols.model, fit = ols.fit;
+    const pts = fit.y.map((yv, i) => { const pred = model === 'linear' ? fit.fitted[i] : Math.exp(fit.fitted[i]); const obs = model === 'linear' ? yv : Math.exp(yv); return { pred, obs }; }).filter(p => isFinite(p.pred) && isFinite(p.obs));
+    if (!pts.length) return '';
+    const all = pts.flatMap(p => [p.pred, p.obs]);
+    const min = Math.min(...all) * 0.96, max = Math.max(...all) * 1.04;
+    const W = 640, H = 280, mL = 62, mR = 16, mT = 14, mB = 42;
+    const x = v => mL + (W - mL - mR) * ((v - min) / (max - min || 1));
+    const y = v => mT + (H - mT - mB) * (1 - (v - min) / (max - min || 1));
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" role="img" style="width:100%;height:auto">';
+    for (let i = 0; i <= 4; i++) { const v = min + (max - min) * i / 4; s += '<line x1="' + mL + '" y1="' + svgF(y(v)) + '" x2="' + (W - mR) + '" y2="' + svgF(y(v)) + '" stroke="#e5e7eb"/><text x="' + (mL - 6) + '" y="' + svgF(y(v) + 4) + '" text-anchor="end" font-size="10" fill="#475467">' + fmtNum(v, 0) + '</text><text x="' + svgF(x(v)) + '" y="' + (H - mB + 16) + '" text-anchor="middle" font-size="10" fill="#475467">' + fmtNum(v, 0) + '</text>'; }
+    s += '<line x1="' + svgF(x(min)) + '" y1="' + svgF(y(min)) + '" x2="' + svgF(x(max)) + '" y2="' + svgF(y(max)) + '" stroke="#98a2b3" stroke-dasharray="5 4"/>';
+    pts.forEach((p, i) => { s += '<circle cx="' + svgF(x(p.pred)) + '" cy="' + svgF(y(p.obs)) + '" r="4" fill="#0b6b5c" opacity=".8"><title>' + esc('Dado ' + (i + 1) + ': previsto ' + fmtBRL(p.pred) + ', observado ' + fmtBRL(p.obs)) + '</title></circle>'; });
+    s += '<text x="' + (W / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10" fill="#475467">Previsto (R$/m²)</text>';
+    s += '<text x="14" y="' + (H / 2) + '" text-anchor="middle" font-size="10" fill="#475467" transform="rotate(-90 14 ' + (H / 2) + ')">Observado (R$/m²)</text>';
+    s += '</svg>';
+    return '<figure class="grafico"><figcaption>Figura 1 — Observado × Previsto pelo modelo (R$/m²), com a reta de 45°.</figcaption>' + s + '</figure>';
+  }
+  function graficoResiduos(ols) {
+    const z = ols.diag.stdRes.filter(isFinite);
+    if (!z.length) return '';
+    const W = 640, H = 230, mL = 52, mR = 16, mT = 14, mB = 34;
+    const mz = Math.max(2.6, Math.max(...z.map(Math.abs)) * 1.15);
+    const bw = (W - mL - mR) / z.length;
+    const y = v => mT + (H - mT - mB) * (0.5 - v / (2 * mz));
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" role="img" style="width:100%;height:auto">';
+    [2, -2].forEach(v => { s += '<line x1="' + mL + '" y1="' + svgF(y(v)) + '" x2="' + (W - mR) + '" y2="' + svgF(y(v)) + '" stroke="#f79009" stroke-dasharray="5 4"/><text x="' + (W - mR - 2) + '" y="' + svgF(y(v) - 3) + '" text-anchor="end" font-size="10" fill="#b54708">' + (v > 0 ? '+2σ' : '−2σ') + '</text>'; });
+    s += '<line x1="' + mL + '" y1="' + svgF(y(0)) + '" x2="' + (W - mR) + '" y2="' + svgF(y(0)) + '" stroke="#475467"/>';
+    z.forEach((v, i) => {
+      const x = mL + i * bw + bw * 0.2, w = bw * 0.6, y0 = y(0), yv = y(v);
+      s += '<rect x="' + svgF(x) + '" y="' + svgF(Math.min(y0, yv)) + '" width="' + svgF(w) + '" height="' + svgF(Math.max(1, Math.abs(yv - y0))) + '" fill="' + (Math.abs(v) > 2 ? '#b42318' : '#0b6b5c') + '"><title>' + esc('Dado ' + (i + 1) + ': z = ' + fmtNum(v, 2)) + '</title></rect>';
+      s += '<text x="' + svgF(x + w / 2) + '" y="' + (H - mB + 16) + '" text-anchor="middle" font-size="10" fill="#475467">' + (i + 1) + '</text>';
+    });
+    s += '</svg>';
+    return '<figure class="grafico"><figcaption>Figura 2 — Resíduos padronizados por observação (linhas tracejadas em ±2σ).</figcaption>' + s + '</figure>';
+  }
+  function renderGraficos() {
+    const box = document.getElementById('graficos-laudo'); if (!box) return;
+    const trat = checkedVal('tratamento') || 'fatores';
+    let html = '';
+    if (trat === 'estatistico') {
+      if (window.__ols && window.__ols.ok && window.__ols.fit) {
+        html += graficoObsPrevisto(window.__ols);
+        html += graficoResiduos(window.__ols);
+      }
+    } else {
+      html += graficoQh();
+      html += graficoBoxplot();
+    }
+    box.innerHTML = html;
+  }
+
+  function faltasSubirGrau(trat) {
+    const gnum = g => g === 'III' ? 3 : g === 'II' ? 2 : g === 'I' ? 1 : 0;
+    const gname = n => n === 3 ? 'III' : n === 2 ? 'II' : n === 1 ? 'I' : '—';
+    const itens = [];
+    const pa = N('p_amp');
+    const precReq = { 3: 30, 2: 40, 1: 50 };
+    if (trat === 'fatores') {
+      const cur = gnum(valOf('f_grau'));
+      if (cur >= 3) return { titulo: 'Grau de fundamentação III (máximo) já atingido.', itens: [] };
+      const alvo = cur === 2 ? 3 : cur === 1 ? 2 : 1;
+      const pts = parseInt(valOf('f_pts') || '0', 10) || 0;
+      const ptsReq = { 3: 10, 2: 6, 1: 4 };
+      if (pts < ptsReq[alvo]) itens.push('Pontuação: ' + pts + ' de ' + ptsReq[alvo] + ' pontos necessários para o grau ' + gname(alvo));
+      const f = [1, 2, 3, 4].map(i => parseInt((F('f' + i) || {}).value || '0', 10) || 0);
+      const f2min = alvo === 3 ? 3 : alvo === 2 ? 2 : 1;
+      if (f[1] < f2min) itens.push('Item 2 (n): grau ' + gname(f[1]) + ' → precisa grau ' + gname(f2min) + ' (n ≥ ' + (alvo === 3 ? 12 : alvo === 2 ? 5 : 3) + '; n atual = ' + (isFinite(N('st_n_uti')) ? N('st_n_uti') : '—') + ')');
+      const f4min = alvo === 3 ? 3 : alvo === 2 ? 2 : 1;
+      if (f[3] < f4min) itens.push('Item 4 (fatores): grau ' + gname(f[3]) + ' → precisa grau ' + gname(f4min) + ' (' + (alvo === 3 ? 'entre 0,80 e 1,25' : alvo === 2 ? 'entre 0,50 e 2,00' : 'entre 0,40 e 2,50') + '; atual ' + (window.__factor && isFinite(window.__factor.min) ? fmtNum(window.__factor.min, 2) + ' a ' + fmtNum(window.__factor.max, 2) : '—') + ')');
+      [0, 2].forEach(i => { const min = alvo === 3 ? 2 : 1; if (f[i] < min) itens.push('Item ' + (i + 1) + ' (subjetivo): grau ' + gname(f[i]) + ' → precisa grau ' + gname(min)); });
+      if (isFinite(pa) && pa > precReq[alvo]) itens.push('Amplitude do IC 80%: ' + fmtNum(pa, 1) + '% → precisa ≤ ' + precReq[alvo] + '% para precisão ' + gname(alvo));
+      return { titulo: 'Grau atual: ' + gname(cur) + ' → próximo: ' + gname(alvo) + '.', itens };
+    }
+    if (trat === 'estatistico') {
+      const cur = gnum(valOf('rg_grau'));
+      if (cur >= 3) return { titulo: 'Grau de fundamentação III (máximo) já atingido.', itens: [] };
+      const alvo = cur === 2 ? 3 : cur === 1 ? 2 : 1;
+      const pts = parseInt(valOf('rg_pts') || '0', 10) || 0;
+      const ptsReq = { 3: 16, 2: 10, 1: 6 };
+      if (pts < ptsReq[alvo]) itens.push('Pontuação: ' + pts + ' de ' + ptsReq[alvo] + ' pontos necessários para o grau ' + gname(alvo));
+      const rg = [1, 2, 3, 4, 5, 6].map(i => parseInt((F('rg' + i) || {}).value || '0', 10) || 0);
+      const nomes = ['1. Caracterização do avaliando', '2. Quantidade de dados (n)', '3. Identificação dos dados', '4. Extrapolação', '5. Significância dos regressores (t)', '6. Significância do modelo (F)'];
+      const minMand = alvo === 3 ? 3 : alvo === 2 ? 2 : 1;
+      [1, 3, 4, 5].forEach(i => { if (rg[i] < minMand) itens.push('Item ' + nomes[i] + ': grau ' + gname(rg[i]) + ' → precisa grau ' + gname(minMand)); });
+      const minOut = alvo === 3 ? 2 : 1;
+      [0, 2].forEach(i => { if (rg[i] < minOut) itens.push('Item ' + nomes[i] + ': grau ' + gname(rg[i]) + ' → precisa grau ' + gname(minOut)); });
+      const n = N('rg_n') || N('st_n_uti'), k = N('k_vars');
+      if (isFinite(n) && isFinite(k)) {
+        const q = k + 1, minN = alvo === 3 ? 6 * q : alvo === 2 ? 4 * q : 3 * q;
+        if (n < minN) itens.push('Item 2 (n): n = ' + n + ' com k = ' + k + ' → precisa n ≥ ' + minN + ' para o grau ' + gname(alvo));
+      }
+      if (alvo === 3) ['pr1', 'pr2', 'pr3', 'pr4'].forEach((nm, i) => { if (!(F(nm) && F(nm).checked)) itens.push('Pré-requisito 9.2.1.1 item ' + (i + 1) + ' não marcado'); });
+      if (isFinite(pa) && pa > precReq[alvo]) itens.push('Amplitude do IC 80%: ' + fmtNum(pa, 1) + '% → precisa ≤ ' + precReq[alvo] + '% para precisão ' + gname(alvo));
+      return { titulo: 'Grau atual: ' + gname(cur) + ' → próximo: ' + gname(alvo) + '.', itens };
+    }
+    return { titulo: 'Escolha o tratamento (fatores ou regressão) para ver o que falta para subir de grau.', itens: [] };
+  }
+
   function renderConferencia() {
     const el = $('#conferencia'); if (!el) return;
     const err = [], warn = [], ok = [];
@@ -1310,6 +1708,16 @@
         });
       }
       if (window.__micro && window.__micro.fails > 0) warn.push('Micronumerosidade em ' + window.__micro.fails + ' categoria(s)');
+      const ols = window.__ols;
+      if (ols && ols.diag) {
+        const d = ols.diag;
+        if (isFinite(d.sw.p) && d.sw.p < 0.05) warn.push('Normalidade dos resíduos rejeitada (Shapiro-Wilk p = ' + fmtNum(d.sw.p, 3) + ')');
+        else if (isFinite(d.jb.p) && d.jb.p < 0.05) warn.push('Normalidade dos resíduos rejeitada (Jarque-Bera p = ' + fmtNum(d.jb.p, 3) + ')');
+        if (isFinite(d.bp.p) && d.bp.p < 0.05) warn.push('Heterocedasticidade indicada (Breusch-Pagan p = ' + fmtNum(d.bp.p, 3) + ')');
+        if (isFinite(d.maxCorr.r) && Math.abs(d.maxCorr.r) > 0.8) warn.push('Correlação alta entre ' + d.maxCorr.a + ' e ' + d.maxCorr.b + ' (r = ' + fmtNum(d.maxCorr.r, 3) + ')');
+        if (d.outliers.length) warn.push(d.outliers.length + ' resíduo(s) padronizado(s) > 2σ (linha(s) ' + d.outliers.map(o => o.i).join(', ') + ')');
+        if (d.sinaisRuins.length) warn.push('Sinal do coeficiente difere do esperado: ' + d.sinaisRuins.map(s => s.nome + ' (' + (s.esperado > 0 ? '+' : '−') + ')').join(', '));
+      }
     }
 
     const pa = N('p_amp');
@@ -1357,6 +1765,9 @@
     if (err.length) html += '<p><span class="badge err">' + err.length + ' impedimento(s)</span></p><ul>' + err.map(x => '<li class="e">' + esc(x) + '</li>').join('') + '</ul>';
     if (warn.length) html += '<p><span class="badge warn">' + warn.length + ' alerta(s)</span></p><ul>' + warn.map(x => '<li class="w">' + esc(x) + '</li>').join('') + '</ul>';
     if (ok.length) html += '<p><span class="badge ok">OK</span> ' + esc(ok.join(' · ')) + '</p>';
+    const faltas = faltasSubirGrau(trat);
+    html += '<h4>Para subir de grau</h4><p class="ajuda">' + esc(faltas.titulo) + '</p>' +
+      (faltas.itens.length ? '<ul>' + faltas.itens.map(x => '<li class="w">' + esc(x) + '</li>').join('') + '</ul>' : '<p><span class="badge ok">Requisitos objetivos atendidos</span></p>');
     el.innerHTML = html;
   }
 
@@ -1391,12 +1802,24 @@
       row('Pior p-valor t / p-valor F', (valOf('rg_p_t') || '—') + '% / ' + (valOf('rg_p_f') || '—') + '%');
       row('Extrapolação', x.foraCount ? x.foraCount + ' variável(is) — item ' + x.item : 'Não');
       row('Micronumerosidade', mi.fails ? mi.fails + ' categoria(s)' : 'Não identificada');
+      const ols = window.__ols;
+      if (ols && ols.diag) {
+        const d = ols.diag;
+        row('Shapiro-Wilk (normalidade dos resíduos)', isFinite(d.sw.W) ? 'W = ' + fmtNum(d.sw.W, 4) + '; p = ' + fmtNum(d.sw.p, 4) : '—');
+        row('Jarque-Bera (normalidade)', isFinite(d.jb.stat) ? 'JB = ' + fmtNum(d.jb.stat, 3) + '; p = ' + fmtNum(d.jb.p, 4) : '—');
+        row('Breusch-Pagan (homocedasticidade)', isFinite(d.bp.lm) ? 'LM = ' + fmtNum(d.bp.lm, 3) + '; gl = ' + d.bp.df + '; p = ' + fmtNum(d.bp.p, 4) : '—');
+        row('White (homocedasticidade)', isFinite(d.wh.lm) ? 'LM = ' + fmtNum(d.wh.lm, 3) + '; gl = ' + d.wh.df + '; p = ' + fmtNum(d.wh.p, 4) : '—');
+        row('Multicolinearidade', 'VIF máx. = ' + (isFinite(d.vifMax) ? fmtNum(d.vifMax, 3) : '—') + (d.corr.length ? '; |r| máx. = ' + fmtNum(Math.abs(d.maxCorr.r), 3) + ' (' + d.maxCorr.a + ' × ' + d.maxCorr.b + ')' : ''));
+        row('Resíduos padronizados > 2σ', d.outliers.length ? d.outliers.length + ' (linha(s) ' + d.outliers.map(o => o.i).join(', ') + ')' : 'Nenhum');
+        row('Pontos influentes (Cook > 1 / leverage alta)', d.cooks.length + ' / ' + d.levHigh.length);
+      }
     }
     if (r) {
       row('Ross-Heidecke (x / α / Kd)', fmtNum(r.x * 100, 2) + '% / ' + fmtNum(r.alpha * 100, 2) + '% / ' + fmtNum(r.kd * 100, 2) + '%');
       row('Valor depreciado da edificação', fmtBRL(r.dep));
     }
     el.innerHTML = '<h3>Memória de cálculo</h3><table class="t"><tbody>' + lines.join('') + '</tbody></table><p class="ajuda">Resumo gerado automaticamente. A memória completa inclui as tabelas 7.2, 7.3 e 7.4.</p>';
+    renderGraficos();
   }
   function valOf(n) { const e = F(n); return e ? String(e.value || '').trim() : ''; }
 
@@ -1505,7 +1928,7 @@
     more.className = 'more-panel'; more.id = 'more-panel';
     const moreBtn = document.createElement('button');
     moreBtn.type = 'button'; moreBtn.id = 'b-mais'; moreBtn.textContent = '⋯ Mais';
-    ['b-import-cli', 'b-online-sol', 'b-sync', 'b-json', 'b-backup', 'b-import', 'b-csv', 'b-csv-amostra', 'b-del'].forEach(id => {
+    ['b-import-cli', 'b-online-sol', 'b-sync', 'b-json', 'b-backup', 'b-import', 'b-csv', 'b-csv-amostra', 'b-word', 'b-del'].forEach(id => {
       const el = document.getElementById(id); if (el) more.appendChild(el);
     });
     const loginBtn = document.createElement('button');
@@ -1646,7 +2069,25 @@
             </div>
           </div>
         </div>
-      </section>`;
+      </section>
+
+      <div class="modal" id="modal-colar" hidden>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="colar-titulo">
+          <div class="modal-head">
+            <div><span class="page-kicker">Comparáveis</span><h3 id="colar-titulo">Colar do Excel</h3></div>
+            <button type="button" class="icon-btn" id="b-fechar-colar" aria-label="Fechar">×</button>
+          </div>
+          <div class="modal-body">
+            <p class="ajuda">Cole as linhas copiadas do Excel/Google Sheets (colunas separadas por tabulação) ou CSV. Ordem sem cabeçalho: Endereço, Fonte, Tipo (Oferta/Venda), Data, Área terreno, Área construída, Padrão, Conservação, Preço, [Valor unitário]. Se a primeira linha tiver cabeçalhos reconhecidos (end, fonte, tipo, data, at, ac, padrao, conserv, preco, vu), eles são usados.</p>
+            <textarea id="colar-texto" rows="9" style="width:100%" placeholder="Rua A, 10	Imob X	Oferta	15/06/2026	250		250000"></textarea>
+            <div class="form-error" id="colar-erro"></div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="sec" id="b-cancelar-colar">Cancelar</button>
+            <button type="button" id="b-confirmar-colar">Importar comparáveis</button>
+          </div>
+        </div>
+      </div>`;
     main.appendChild(views);
     const toastEl = document.createElement('div');
     toastEl.id = 'toast'; toastEl.className = 'toast'; toastEl.hidden = true;
@@ -1959,8 +2400,16 @@
     if (dirty && !atual && !confirm('Há um laudo não salvo. Deseja descartar?')) return false;
     if (dirty && atual) { if (!salvar(true)) return false; }
     const db = ler();
-    if (!id || !db[id]) { atual = null; restaurar(DEFAULTS); selS.value = 'rascunho'; }
-    else { atual = id; restaurar(db[id].dados); selS.value = db[id].status || 'rascunho'; }
+    if (!id || !db[id]) {
+      atual = null; restaurar(DEFAULTS); selS.value = 'rascunho';
+      window.__ols = null; window.__modelos = [];
+      renderOlsDiag(); renderModelos();
+    } else {
+      atual = id; restaurar(db[id].dados); selS.value = db[id].status || 'rascunho';
+      if (checkedVal('tratamento') === 'estatistico' && rowsOf('amostra').some(tr => num(tr.querySelector('[data-k=vu]')) > 0)) {
+        try { const r = runOLS(false); if (r && r.ok) tudo(); } catch (e) { /* ignora */ }
+      }
+    }
     document.body.classList.toggle('rascunho', selS.value !== 'final');
     atualizaLista(); avisa(''); dirty = false;
     return true;
@@ -2171,8 +2620,32 @@
 
   // ---------- photos ----------
   const lista = $('#foto-lista');
+  const fotoMeta = f => {
+    const partes = [];
+    if (f.data) { const d = new Date(f.data); if (isFinite(d.getTime())) partes.push(d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })); }
+    if (isFinite(f.lat) && isFinite(f.lon)) partes.push(Number(f.lat).toFixed(6) + ', ' + Number(f.lon).toFixed(6) + (f.acc ? ' (±' + Math.round(f.acc) + ' m)' : ''));
+    return partes.join(' · ');
+  };
   function desenhaFotos() {
-    lista.innerHTML = fotos.map((f, i) => '<div class="foto"><img src="' + escA(f.src) + '" alt=""><input type="text" data-i="' + i + '" value="' + escA(f.legenda || '') + '" placeholder="Legenda"><button type="button" class="fdel" data-del="' + i + '">Excluir</button></div>').join('');
+    lista.innerHTML = fotos.map((f, i) => {
+      const meta = fotoMeta(f);
+      return '<div class="foto"><img src="' + escA(f.src) + '" alt=""><input type="text" data-i="' + i + '" value="' + escA(f.legenda || '') + '" placeholder="Legenda"><button type="button" class="fdel" data-del="' + i + '">Excluir</button>' + (meta ? '<div class="foto-meta">' + esc(meta) + '</div>' : '') + '</div>';
+    }).join('');
+  }
+  function obterPosicao() {
+    return new Promise(resolve => {
+      if (!navigator.geolocation) return resolve(null);
+      let fim = false;
+      const done = v => { if (!fim) { fim = true; resolve(v); } };
+      try {
+        navigator.geolocation.getCurrentPosition(
+          p => done({ lat: +Number(p.coords.latitude).toFixed(6), lon: +Number(p.coords.longitude).toFixed(6), acc: Math.round(p.coords.accuracy || 0) }),
+          () => done(null),
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+        );
+      } catch (e) { done(null); }
+      setTimeout(() => done(null), 9000);
+    });
   }
   function reduz(file) {
     return new Promise((ok, erro) => {
@@ -2188,7 +2661,16 @@
   }
   $('#foto-enviar').onclick = async () => {
     const arq = $('#foto-arq'), leg = $('#foto-legenda').value;
-    for (const f of arq.files) { try { fotos.push({ src: await reduz(f), legenda: leg }); } catch (e) { alert('Não foi possível ler ' + f.name); } }
+    if (!arq.files || !arq.files.length) { alert('Selecione uma ou mais fotos.'); return; }
+    const pos = await obterPosicao();
+    const agora = new Date().toISOString();
+    for (const f of arq.files) {
+      try {
+        const item = { src: await reduz(f), legenda: leg, data: agora };
+        if (pos) { item.lat = pos.lat; item.lon = pos.lon; item.acc = pos.acc; }
+        fotos.push(item);
+      } catch (e) { alert('Não foi possível ler ' + f.name); }
+    }
     arq.value = ''; desenhaFotos(); dirty = true; if (atual) salvar(true);
   };
   lista.addEventListener('click', e => { const i = e.target.dataset.del; if (i === undefined || !confirm('Excluir esta foto?')) return; fotos.splice(+i, 1); desenhaFotos(); dirty = true; if (atual) salvar(true); });
@@ -2326,6 +2808,125 @@
     if ($('#comp-status')) $('#comp-status').textContent = add.length + ' comparável(is) carregado(s).';
     avisa(add.length + ' comparável(is) carregado(s) do banco.');
   };
+  // ---------- importar comparáveis (CSV / colar do Excel) ----------
+  function parseNumImport(v) {
+    let s = String(v == null ? '' : v).trim().replace(/R\$\s?/gi, '').replace(/\s/g, '');
+    if (!s) return '';
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) || (s.includes(',') && s.includes('.'))) s = s.replace(/\./g, '').replace(',', '.');
+    else if (s.includes(',')) s = s.replace(',', '.');
+    const n = Number(s);
+    return isFinite(n) ? String(n) : '';
+  }
+  function parseDataImport(v) {
+    const s = String(v || '').trim(); if (!s) return '';
+    let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+    if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+    return '';
+  }
+  function splitCsvLine(line) {
+    const out = []; let cur = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q) { if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ',') { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+  function splitImportLinhas(text) {
+    return String(text || '').replace(/^\ufeff/, '').replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      if (l.includes('\t')) return l.split('\t').map(c => c.trim());
+      if (l.includes(';')) return l.split(';').map(c => c.replace(/^"|"$/g, '').trim());
+      return splitCsvLine(l);
+    });
+  }
+  function importarComparaveisTexto(texto) {
+    const rows = splitImportLinhas(texto);
+    if (!rows.length) return 0;
+    const alias = {
+      end: ['end', 'endereço', 'endereco', 'endereço / bairro', 'endereco / bairro', 'imóvel', 'imovel', 'logradouro'],
+      fonte: ['fonte', 'fonte e contato', 'contato', 'fonte/contato'],
+      tipo: ['tipo', 'tipo (oferta/venda)', 'natureza'],
+      data: ['data', 'data da coleta', 'data coleta'],
+      at: ['at', 'área terreno', 'area terreno', 'área terreno (m²)', 'area terreno (m2)', 'terreno', 'área do terreno (m²)'],
+      ac: ['ac', 'área constr.', 'area constr', 'área construída', 'area construida', 'área construída (m²)', 'area construida (m2)', 'construída', 'construida'],
+      padrao: ['padrao', 'padrão', 'padrão construtivo', 'padrao construtivo'],
+      conserv: ['conserv', 'conservação', 'conservacao', 'estado', 'estado de conservação'],
+      preco: ['preco', 'preço', 'preço (r$)', 'preco (r$)', 'valor', 'valor (r$)'],
+      vu: ['vu', 'valor unitário', 'valor unitario', 'valor unitário (r$/m²)', 'valor unitario (r$/m2)', 'r$/m²']
+    };
+    const head = rows[0].map(x => String(x || '').toLowerCase().trim());
+    const idx = {};
+    Object.entries(alias).forEach(([k, arr]) => { const i = head.findIndex(h => arr.includes(h)); if (i >= 0) idx[k] = i; });
+    const temHeader = Object.keys(idx).length >= 3;
+    const cols = temHeader ? idx : { end: 0, fonte: 1, tipo: 2, data: 3, at: 4, ac: 5, padrao: 6, conserv: 7, preco: 8, vu: 9 };
+    const linhas = (temHeader ? rows.slice(1) : rows).filter(r => r.some(c => String(c || '').trim() !== ''));
+    if (!linhas.length) return 0;
+    const normTipo = v => { const s = String(v || '').toLowerCase(); if (/oferta/.test(s)) return 'Oferta'; if (/venda|transa/.test(s)) return 'Venda'; return ''; };
+    const normPadrao = v => { const s = String(v || '').toLowerCase(); if (/baixo|popular|m[ií]nimo/.test(s)) return 'Baixo'; if (/alto|luxo/.test(s)) return 'Alto'; if (/normal|m[eé]dio/.test(s)) return 'Normal'; return ''; };
+    const cell = (r, k) => cols[k] === undefined ? '' : String(r[cols[k]] == null ? '' : r[cols[k]]).trim();
+    let importados = 0;
+    for (const r of linhas) {
+      const end = cell(r, 'end'), preco = parseNumImport(cell(r, 'preco')), vuRaw = parseNumImport(cell(r, 'vu'));
+      const at = parseNumImport(cell(r, 'at')), ac = parseNumImport(cell(r, 'ac'));
+      if (!end && !preco && !vuRaw) continue;
+      let tr = rowsOf('amostra').find(x => [...x.querySelectorAll('[data-k]')].every(e => String(e.value || '').trim() === ''));
+      if (!tr) tr = addRow('amostra', true);
+      if (!tr) break;
+      const put = (k, v) => { const e = tr.querySelector('[data-k=' + k + ']'); if (e) e.value = v == null ? '' : String(v); };
+      put('end', end); put('fonte', cell(r, 'fonte')); put('tipo', normTipo(cell(r, 'tipo')));
+      put('data', parseDataImport(cell(r, 'data'))); put('at', at); put('ac', ac);
+      put('padrao', normPadrao(cell(r, 'padrao'))); put('conserv', cell(r, 'conserv'));
+      put('preco', preco);
+      const vuEl = tr.querySelector('[data-k=vu]');
+      if (vuEl) { vuEl.value = vuRaw; if (vuRaw) vuEl.dataset.manual = '1'; else delete vuEl.dataset.manual; }
+      importados++;
+    }
+    if (importados) {
+      ensureRows('detalhes', rowsOf('amostra').length);
+      ensureRows('homog', rowsOf('amostra').length);
+      renumber(); autoFactors(); tudo();
+    }
+    return importados;
+  }
+  $('#b-import-csv').onclick = () => $('#f-import-csv').click();
+  $('#f-import-csv').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const n = importarComparaveisTexto(r.result);
+        if (n) { avisa(n + ' comparável(is) importado(s) do arquivo.'); showToast(n + ' comparável(is) importado(s).'); }
+        else alert('Nenhum comparável reconhecido no arquivo. Confira as colunas (end; fonte; tipo; data; at; ac; padrao; conserv; preco).');
+      } catch (err) { alert('Não foi possível importar o arquivo: ' + err.message); }
+      e.target.value = '';
+    };
+    r.readAsText(f, 'utf-8');
+  };
+  const fecharColar = () => { const m = document.getElementById('modal-colar'); if (m) m.hidden = true; };
+  $('#b-colar-comp').onclick = () => {
+    const m = document.getElementById('modal-colar'); if (!m) return;
+    const err = document.getElementById('colar-erro'); if (err) err.textContent = '';
+    m.hidden = false;
+    setTimeout(() => { const t = document.getElementById('colar-texto'); if (t) t.focus(); }, 60);
+  };
+  document.getElementById('b-fechar-colar')?.addEventListener('click', fecharColar);
+  document.getElementById('b-cancelar-colar')?.addEventListener('click', fecharColar);
+  document.getElementById('b-confirmar-colar')?.addEventListener('click', () => {
+    const txt = String((document.getElementById('colar-texto') || {}).value || '');
+    const err = document.getElementById('colar-erro');
+    if (!txt.trim()) { if (err) err.textContent = 'Cole as linhas dos comparáveis.'; return; }
+    const n = importarComparaveisTexto(txt);
+    if (!n) { if (err) err.textContent = 'Nenhum comparável reconhecido. Confira as colunas.'; return; }
+    fecharColar();
+    const ta = document.getElementById('colar-texto'); if (ta) ta.value = '';
+    avisa(n + ' comparável(is) importado(s) do Excel.'); showToast(n + ' comparável(is) importado(s).');
+  });
+
   async function sha256Hex(text) {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -2344,6 +2945,67 @@
   $('#b-hash').onclick = () => atualizaHash();
   $('#b-calcular').onclick = () => calcularTudo();
   $('#b-ols').onclick = () => calcularTudo('estatistico');
+  $('#b-buscar-modelos').onclick = buscarModelos;
+  const modelosLista = document.getElementById('modelos-lista');
+  if (modelosLista) modelosLista.addEventListener('click', e => { const b = e.target.closest('[data-usar-modelo]'); if (b) usarModelo(+b.dataset.usarModelo); });
+
+  // ---------- exportar Word (.doc) ----------
+  async function exportarWord() {
+    try {
+      if (!atual) salvar(false); else if (dirty) salvar(true);
+      await atualizaHash();
+      const src = document.querySelector('.folha'); if (!src) return;
+      const clone = src.cloneNode(true);
+      clone.querySelectorAll('.noprint, .form-summary, .hero-meta, .hero-logo, .toast, .login-gate, template').forEach(e => e.remove());
+      const srcCtrls = [...src.querySelectorAll('input, select, textarea')].filter(a => !a.closest('.noprint') && !a.closest('.form-summary'));
+      const clnCtrls = [...clone.querySelectorAll('input, select, textarea')];
+      for (let i = 0; i < srcCtrls.length; i++) {
+        const a = srcCtrls[i], b = clnCtrls[i]; if (!b) continue;
+        if (a.type === 'hidden') { b.remove(); continue; }
+        if (a.type === 'radio') {
+          const lab = a.closest('label');
+          if (lab) {
+            const labClone = b.closest('label');
+            const txt = lab.textContent.replace(/☐|☑/g, '').trim();
+            if (labClone) labClone.innerHTML = (a.checked ? '☑' : '☐') + ' ' + esc(txt);
+            else b.replaceWith(document.createTextNode((a.checked ? '☑' : '☐') + ' ' + txt));
+          } else b.replaceWith(document.createTextNode(a.checked ? '☑' : '☐'));
+          continue;
+        }
+        if (a.type === 'checkbox') { b.replaceWith(document.createTextNode(a.checked ? '☑' : '☐')); continue; }
+        if (a.tagName === 'SELECT') { const opt = a.options[a.selectedIndex]; b.replaceWith(document.createTextNode(opt ? opt.textContent.trim() : '')); continue; }
+        if (a.tagName === 'TEXTAREA') { const d = document.createElement('div'); d.style.whiteSpace = 'pre-wrap'; d.textContent = a.value || ''; b.replaceWith(d); continue; }
+        let val = a.value || '';
+        if (a.type === 'date') val = fmtDate(val);
+        b.replaceWith(document.createTextNode(val));
+      }
+      const logoAbs = new URL('logo.png', location.href).href;
+      for (const img of [...clone.querySelectorAll('img')]) {
+        const s = img.getAttribute('src') || '';
+        if (/logo\.png/i.test(s)) {
+          try { const r = await fetch(logoAbs); const bl = await r.blob(); img.src = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(bl); }); } catch (e) { img.remove(); }
+        }
+      }
+      for (const svg of [...clone.querySelectorAll('svg')]) {
+        try {
+          const xml = new XMLSerializer().serializeToString(svg);
+          const b64 = btoa(unescape(encodeURIComponent(xml)));
+          const png = await new Promise((ok, err) => {
+            const im = new Image();
+            im.onload = () => { try { const vb = (svg.getAttribute('viewBox') || '0 0 640 280').split(/\s+/).map(Number); const c = document.createElement('canvas'); c.width = (vb[2] || 640) * 2; c.height = (vb[3] || 280) * 2; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/png')); } catch (e) { err(e); } };
+            im.onerror = err; im.src = 'data:image/svg+xml;base64,' + b64;
+          });
+          const img = document.createElement('img'); img.src = png; img.width = 640; img.style.maxWidth = '100%'; svg.replaceWith(img);
+        } catch (e) { svg.remove(); }
+      }
+      const titulo = 'Laudo ' + (valOf('num_laudo') || '') + (valOf('end') ? ' - ' + valOf('end') : '');
+      const css = 'body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#111;line-height:1.4} h1{font-size:16pt;color:#1F3864} h2{font-size:13pt;color:#1F3864;border-bottom:1px solid #1F3864;padding-bottom:2px} h3{font-size:12pt;color:#1F3864} h4{font-size:11pt;color:#1F3864} table.t{border-collapse:collapse;width:100%;margin:6px 0} table.t td,table.t th{border:1px solid #8a94a6;padding:4px 6px;vertical-align:top} table.t th{background:#eef2f7} .formula{background:#f2f4f7;border-left:3px solid #1F3864;padding:6px 8px;font-family:Consolas,monospace;margin:6px 0} .grafico{margin:8px 0;page-break-inside:avoid} .grafico figcaption{font-size:9pt;color:#475467;font-weight:bold} .fotos{display:block} .foto{display:inline-block;width:48%;margin:4px 1%;vertical-align:top} .foto img{max-width:100%;height:auto} .foto-meta{font-size:8pt;color:#475467} .ajuda,.nota{font-size:9pt;color:#475467} .badge{font-weight:bold} .print-only{display:block} .folha{max-width:none;padding:0}';
+      const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' + esc(titulo) + '</title><style>' + css + '</style></head><body>' + clone.innerHTML + '</body></html>';
+      baixa(slug(titulo) + '.doc', '\ufeff' + html, 'application/msword');
+      avisa('Word exportado (.doc).');
+    } catch (e) { alert('Não foi possível exportar o Word: ' + e.message); }
+  }
+  $('#b-word').onclick = exportarWord;
   $('#b-copiar-homog').onclick = () => {
     const samples = rowsOf('amostra').filter(tr => String(tr.querySelector('[data-k=vu]')?.value || '').trim() !== '');
     if (!samples.length) { alert('Preencha os valores unitários da amostra primeiro.'); return; }
@@ -2910,4 +3572,9 @@
       if (Server.cloud) showLoginGate();
     }
   })();
+
+  // PWA: service worker para uso offline no celular/tablet
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
 })();
