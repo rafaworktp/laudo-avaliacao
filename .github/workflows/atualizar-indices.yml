@@ -1,0 +1,32 @@
+name: Atualizar índices e CUB
+
+on:
+  schedule:
+    # toda segunda-feira às 09:00 UTC (06:00 de Brasília)
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Buscar séries do BCB e CUB do Sinduscon-MG
+        run: node scripts/atualizar-indices.mjs
+      - name: Commitar indices.json se houver mudança
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add indices.json
+          if git diff --cached --quiet; then
+            echo "Sem mudanças em indices.json"
+          else
+            git commit -m "Atualiza índices e CUB automaticamente"
+            git push
+          fi

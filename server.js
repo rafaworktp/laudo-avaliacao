@@ -248,18 +248,83 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  // ---------- usuários (equipe) ----------
+  const USUARIOS = path.join(DATA, 'usuarios.json');
+  const lerUsuarios = () => { const j = readJson(USUARIOS, []); return Array.isArray(j) ? j : []; };
+  if (p === '/api/usuarios' && req.method === 'GET') {
+    if (!requireAdmin(req, res)) return;
+    const arr = lerUsuarios().slice().sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+    json(res, 200, { ok: true, usuarios: arr });
+    return;
+  }
+  if (p === '/api/usuarios' && req.method === 'POST') {
+    if (!requireAdmin(req, res)) return;
+    const b = await readBody(req);
+    const nome = String(b.nome || '').trim();
+    if (!nome) { json(res, 400, { ok: false, erro: 'informe o nome' }); return; }
+    const arr = lerUsuarios();
+    const agora = new Date().toISOString();
+    const u = {
+      id: 'u_' + crypto.randomBytes(6).toString('hex'),
+      nome,
+      email: b.email ? String(b.email).trim() : null,
+      telefone: b.telefone ? String(b.telefone).trim() : null,
+      cargo: b.cargo ? String(b.cargo).trim() : null,
+      status: b.status === 'inativo' ? 'inativo' : 'ativo',
+      criado_em: agora,
+      atualizado_em: agora
+    };
+    arr.push(u);
+    writeJson(USUARIOS, arr);
+    json(res, 200, { ok: true, usuario: u });
+    return;
+  }
+  if (p === '/api/usuarios' && req.method === 'PUT') {
+    if (!requireAdmin(req, res)) return;
+    const b = await readBody(req);
+    if (!b.id) { json(res, 400, { ok: false, erro: 'id obrigatório' }); return; }
+    const nome = String(b.nome || '').trim();
+    if (!nome) { json(res, 400, { ok: false, erro: 'informe o nome' }); return; }
+    const arr = lerUsuarios();
+    const idx = arr.findIndex(x => String(x.id) === String(b.id));
+    if (idx < 0) { json(res, 404, { ok: false, erro: 'usuário não encontrado' }); return; }
+    arr[idx] = Object.assign({}, arr[idx], {
+      nome,
+      email: b.email ? String(b.email).trim() : null,
+      telefone: b.telefone ? String(b.telefone).trim() : null,
+      cargo: b.cargo ? String(b.cargo).trim() : null,
+      status: b.status === 'inativo' ? 'inativo' : 'ativo',
+      atualizado_em: new Date().toISOString()
+    });
+    writeJson(USUARIOS, arr);
+    json(res, 200, { ok: true, usuario: arr[idx] });
+    return;
+  }
+  const usuMatch = p.match(/^\/api\/usuarios\/([^/]+)$/);
+  if (usuMatch && req.method === 'DELETE') {
+    if (!requireAdmin(req, res)) return;
+    const id = decodeURIComponent(usuMatch[1]);
+    const arr = lerUsuarios();
+    const rest = arr.filter(x => String(x.id) !== id);
+    if (rest.length === arr.length) { json(res, 404, { ok: false, erro: 'usuário não encontrado' }); return; }
+    writeJson(USUARIOS, rest);
+    json(res, 200, { ok: true });
+    return;
+  }
+
   json(res, 404, { ok: false, erro: 'rota não encontrada' });
 }
 
 function serveStatic(req, res, url) {
   let p = decodeURIComponent(url.pathname);
   if (p === '/') p = '/index.html';
-  // dados, código do servidor e arquivos ocultos nunca são públicos
-  if (p === '/server.js' || p === '/data' || p.startsWith('/data/') || p.startsWith('/.') || p.includes('..')) {
+  // dados, código do servidor, dependências e arquivos ocultos nunca são públicos
+  if (p === '/server.js' || p === '/package.json' || p === '/data' || p.startsWith('/data/') || p.startsWith('/.') || p.includes('..')) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('forbidden'); return;
   }
   const file = path.resolve(ROOT, '.' + p);
-  if (!file.toLowerCase().startsWith(ROOT.toLowerCase())) { res.writeHead(403); res.end('forbidden'); return; }
+  const rel = path.relative(ROOT, file);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) { res.writeHead(403); res.end('forbidden'); return; }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('not found'); return; }
     res.writeHead(200, {

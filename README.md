@@ -3,7 +3,9 @@
 Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo método comparativo direto (NBR 14653-1:2019 / NBR 14653-2:2011), com:
 
 - **cálculo automático** por fatores ou por regressão linear (OLS);
-- **link do cliente** com formulário online;
+- **atualização automática** dos comparáveis por índices oficiais do BCB (IPCA, IGP-M, INCC-DI, IGP-DI), com fator por comparável (coluna **Fat**);
+- **CUB** (Sinduscon-MG) e **SINAPI** (IBGE/MG) buscados automaticamente para a reedificação;
+- **link do cliente** com formulário online (busca de endereço por CEP via BrasilAPI);
 - **nuvem Supabase** para receber solicitações, guardar laudos e comparáveis;
 - banco de comparáveis reutilizável;
 - conferência normativa, memória de cálculo, hash de integridade e PDF por impressão.
@@ -38,14 +40,14 @@ Troque a senha em **⋯ Mais → Alterar senha**.
 6. Na aba **Usuários**, cadastre a equipe do escritório.
 7. Em outro computador: **⋯ Mais → Sincronizar** baixa os laudos da nuvem.
 
-### Modo local (sem internet)
+### Modo local (servidor Node)
 
-O `server.js` continua disponível como alternativa. Para usá-lo:
+O `server.js` continua disponível como alternativa sem depender do Supabase:
 
-1. Remova ou comente o bloco `supabase` em `config.js`.
-2. Execute **`iniciar.bat`** (ou `node server.js`).
-3. Acesse `http://127.0.0.1:8787/index.html`.
-4. Senha padrão: `laudo123`; para trocar, defina `ADMIN_PASSWORD` antes de iniciar.
+1. Execute **`iniciar.bat`** (ou `node server.js`).
+2. O painel detecta o servidor local por `/api/health` e passa a usá-lo automaticamente, **mesmo com o bloco `supabase` preenchido em `config.js`** (no GitHub Pages/Cloudflare, onde não existe `/api`, o modo nuvem continua sendo usado).
+3. Acesse `http://127.0.0.1:8787/index.html` e informe a senha (padrão `laudo123`; para trocar, defina `ADMIN_PASSWORD` antes de iniciar).
+4. No modo local, o formulário do cliente (`cliente.html`) também envia para o servidor local (`/api/solicitacoes`), e os módulos Laudos, Solicitações, Usuários e o banco de comparáveis funcionam gravando em `data/`.
 
 No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 
@@ -60,7 +62,10 @@ No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 | `cliente.html` | Formulário público do cliente (dados, fotos, documentos, LGPD). |
 | `config.js` | Empresa, engenheiro, cidade, WhatsApp e credenciais públicas do Supabase. |
 | `logo.png` | Logo da engenheira (sidebar, hero, timbre e formulário do cliente). |
-| `server.js` | Servidor Node.js opcional (modo local/legado). |
+| `indices.json` | Séries mensais do BCB (IPCA, IGP-M, INCC-DI, IGP-DI), CUB (Sinduscon-MG) e SINAPI (IBGE/MG) usados na atualização automática. |
+| `scripts/atualizar-indices.mjs` | Busca os índices no BCB, o CUB no Sinduscon-MG e o SINAPI no IBGE e regrava `indices.json`. |
+| `.github/workflows/atualizar-indices.yml` | Executa o script semanalmente (segunda-feira) e commita `indices.json` se houver mudança. |
+| `server.js` | Servidor Node.js opcional (modo local/legado), com laudos, solicitações, comparáveis e usuários em `data/`. |
 | `iniciar.bat` | Atalho para Windows: sobe o servidor local e abre o painel. |
 | `Dockerfile` | Imagem opcional para Render/Railway/Fly/VPS. |
 | `DEPLOY.md` | Guia de publicação e infraestrutura. |
@@ -160,11 +165,36 @@ Preencha a tabela **5.0.1** (idade, conservação 1–5, esquina, topografia, di
 
 ---
 
+## 5.1 Índices, CUB e SINAPI automáticos
+
+**Atualização dos comparáveis (seção 5.1 do painel):**
+
+- Escolha o índice em **Índice de atualização adotado**: IPCA/IBGE, IGP-M/FGV, INCC/FGV ou IGP-DI/FGV.
+- Clique em **Atualizar comparáveis pelo índice**. O painel busca a série mensal ao vivo no BCB SGS (com fallback para `indices.json`), calcula o fator acumulado da data de cada comparável (coluna **Data** da tabela 5) até a data de referência e preenche a coluna **Fat** da tabela 7.2.
+- O `qh` passa a ser `q × Fat × Fo × Fl × Fa × Fp × Fc × Ft`. Se **Fat** ficar vazio, vale o **fator global** (`fat_data`).
+- O índice, a fonte, o período e os fatores por comparável entram na memória de cálculo; a conferência deixa de alertar sobre comparáveis com mais de 12 meses quando há fator aplicado.
+- Depois clique em **Calcular tudo** para atualizar o valor final.
+
+**CUB e SINAPI (seção 2.1 do painel):**
+
+- **Buscar CUB (Sinduscon-MG)**: pega o CUB/m² mais recente publicado no site do Sinduscon-MG (projeto R-8 do padrão construtivo do avaliando: Baixo/Normal/Alto) e preenche CUB, mês/ano e fonte.
+- **Buscar SINAPI (IBGE-MG)**: pega o custo médio m² do SINAPI para Minas Gerais (com desoneração; o valor sem desoneração aparece na mensagem) e preenche os mesmos campos.
+- Os dois valores são editáveis; confira o documento oficial (link exibido ao lado do botão) e sobrescreva se adotar outro projeto-padrão.
+
+**Como os dados são mantidos:**
+
+- `indices.json` guarda as séries mensais do BCB (IPCA, IGP-M, INCC-DI, IGP-DI desde 2015), o CUB mais recente e o SINAPI/MG.
+- O workflow `.github/workflows/atualizar-indices.yml` roda toda segunda-feira e faz commit do `indices.json` quando algo muda (o GitHub Pages republica sozinho).
+- Para atualizar manualmente: `npm run atualizar:indices` (ou `node scripts/atualizar-indices.mjs`). Se uma fonte falhar, o script mantém os dados anteriores daquele bloco.
+- Fontes: `api.bcb.gov.br` (SGS), `sinduscon-mg.org.br/cub` (PDF oficial) e `servicodados.ibge.gov.br` (SINAPI, tabelas 2296 e 6586).
+
+---
+
 ## 6. Link do cliente e envio online
 
 1. **Link do cliente** gera uma URL com token, engenheiro, empresa, cidade e WhatsApp.
-2. O cliente abre `cliente.html`, preenche, anexa fotos/documentos e aceita a LGPD.
-3. Clique em **Enviar online**. O cliente recebe um protocolo.
+2. O cliente abre `cliente.html`, preenche, anexa fotos/documentos e aceita a LGPD. O campo **CEP** tem busca automática de endereço via BrasilAPI (`cep`, `end`, `bairro`, `cidade/UF`).
+3. Clique em **Enviar online**. O cliente recebe um protocolo. Quando o painel está sendo servido pelo `server.js` local, o envio vai para o próprio servidor; no GitHub Pages, vai para o Supabase.
 4. No painel, use **⋯ Mais → Solicitações online** para listar e importar.
 5. O laudo é criado com os dados, fotos e documentos; os anexos podem ser baixados.
 6. O consentimento LGPD fica registrado nas observações.
@@ -249,9 +279,9 @@ Substitua `logo.png` por outra imagem **quadrada**, de preferência com fundo tr
 ## 11. O que ainda depende de terceiros
 
 - **PAdES/ICP-Brasil:** exige certificado e provedor; o sistema entrega hash e espaço para assinatura externa.
-- **CUB e índices:** o CUB é informado manualmente (mês/fonte); índices podem ser informados como fator. A atualização automática exige uma fonte/API contratada.
+- **CUB, SINAPI e índices:** CUB (Sinduscon-MG), SINAPI/MG (IBGE) e IPCA/IGP-M/INCC-DI/IGP-DI (BCB) são buscados automaticamente pelo script/workflow; para outra praça ou outro projeto-padrão, informe manualmente ou ajuste `scripts/atualizar-indices.mjs`.
 - **PDF determinístico:** hoje é gerado pela impressão do navegador. Para PDF/A com paginação fixa, usar uma biblioteca/serviço de PDF.
-- **Multiusuário com perfis:** o módulo **Usuários** mantém o cadastro da equipe; o acesso ao painel usa o login principal. Para contas individuais com papéis, criar usuários no Supabase Auth e políticas RLS por perfil.
+- **Multiusuário com perfis:** o módulo **Usuários** mantém o cadastro da equipe (nuvem ou servidor local); o acesso ao painel usa o login principal. Para contas individuais com papéis, criar usuários no Supabase Auth e políticas RLS por perfil.
 
 ---
 
@@ -275,6 +305,14 @@ Substitua `logo.png` por outra imagem **quadrada**, de preferência com fundo tr
 - Layout: menu lateral, faixa teal, cards, tabelas, modais e toasts; cliente com cabeçalho claro e formulário em cards.
 - Responsivo: em telas menores, o menu de módulos vira um seletor e as ações secundárias ficam em “Mais”.
 - Impressão: timbre com logo, números de seção, sem sidebar/topbar, A4.
+- Fatores (revalidado): 5 comparáveis de terreno → qh 867,78 / 1.100,00 / 1.026,73 / 1.134,24 / 1.094,04; média 1.044,56; s 106,22; IC 80% 971,73–1.117,38; amplitude 13,9% → precisão III; valor final R$ 313.368,00. Conferido por cálculo independente.
+- OLS (revalidado): 12 comparáveis sintéticos, modelo linear, n = 12, k = 3 → coeficientes 1.434,7116 + 3,9305·Área − 21,7534·Idade − 58,6616·Esquina; R² 0,9898; R² ajustado 0,9860; F 259,9354; DW 1,0501; previsão R$ 307.283,35; IC 80% R$ 297.684,50–316.882,20; amplitude 6,2% → precisão III. Conferido por cálculo independente.
+- Ross-Heidecke: R$ 200.000, 30/60 anos, estado 2,5 → Kd 42,56%, depreciado R$ 114.887,50; Fc de comparáveis (10 anos/estado 2 e 40 anos/estado 4) → 0,8123 e 3,3933; Fp Normal/Alto 0,8000 e Normal/Baixo 1,2500.
+- Chauvenet (revalidado): [1000, 1010, 990, 1005, 1500] → 1500 excluído; n = 4; média 1.001,25; s 8,54; amplitude 1,4% → III.
+- Índices BCB: atualização por IPCA de comparáveis em nov/2025, jan/2026 e mai/2026 até dez/2026 → fatores 1,0482, 1,0413 e 1,0123 (último índice disponível nov/2026); qh e estatísticas recalculados; fator global 1,10 e fator por linha 1,00 aplicados corretamente.
+- CUB/SINAPI: Sinduscon-MG nov/2026 R-8 normal R$ 2.575,15/m² (reedificação de 180 m² = R$ 463.527,00); SINAPI/MG nov/2026 com desoneração R$ 1.868,82/m² e sem desoneração R$ 1.967,43/m² (reedificação de 180 m² = R$ 336.387,60).
+- API local (`server.js`): 33 verificações — health, login (senha certa/errada), laudos, solicitações, comparáveis, usuários (CRUD), bloqueio de `server.js`, `data/`, `.git`, `package.json` e 404.
+- Modo local x nuvem: painel servido por `server.js` usa o servidor local (login por senha, laudos, solicitações, usuários); servidor estático (sem `/api/health`) cai para o login da nuvem; `cliente.html` local envia online para `/api/solicitacoes` e importa no painel; busca de CEP preenche endereço/bairro/cidade.
 
 ---
 

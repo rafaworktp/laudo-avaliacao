@@ -60,6 +60,7 @@ Projeto `laudo-avaliacao` — conta Kathleen Goulart, região `sa-east-1` (São 
 3. O arquivo `.nojekyll` evita processamento desnecessário.
 4. Cada `git push` na `main` republica o site em cerca de 30–60 segundos.
 5. O painel e o formulário usam caminhos relativos; funcionam na subpasta `/laudo-avaliacao/`.
+6. `indices.json` (séries do BCB, CUB do Sinduscon-MG e SINAPI/MG do IBGE) fica na raiz e é servido junto com o site. O workflow `.github/workflows/atualizar-indices.yml` roda toda segunda-feira e commita uma atualização quando os índices mudam (precisa de Actions habilitado no repositório; o `GITHUB_TOKEN` do workflow já tem `contents: write`). Para atualizar na hora: `npm run atualizar:indices` e faça commit do `indices.json`.
 
 ### Atualizar
 
@@ -75,7 +76,7 @@ git push
 O projeto está preparado para o Cloudflare Pages:
 
 - `package.json`, `wrangler.toml`, `scripts/build-pages.mjs` e `_headers`;
-- `npm run build:pages` gera `dist/` com `index.html`, `app.js`, `cliente.html`, `config.js`, `logo.png` e `_headers`;
+- `npm run build:pages` gera `dist/` com `index.html`, `app.js`, `cliente.html`, `config.js`, `logo.png`, `indices.json` e `_headers`;
 - `wrangler login` (ou `npx wrangler login`) e depois `npm run deploy:pages`;
 - URL prevista: `https://laudo-avaliacao.pages.dev` (confirmar no painel).
 
@@ -98,11 +99,10 @@ O Cloudflare exige conta verificada. Enquanto não houver login/API token, o end
 
 Para usar o backend local em vez do Supabase:
 
-1. Remova o bloco `supabase` de `config.js`.
-2. Execute `node server.js` ou `iniciar.bat`.
-3. Variáveis: `ADMIN_PASSWORD`, `PUBLIC_URL`, `PORT`.
-4. Persistência: pasta `data/` (não versionada).
-5. Para internet: Render/Railway/Fly/VPS com disco persistente e HTTPS, ou Docker:
+1. Execute `node server.js` ou `iniciar.bat`. O painel e o `cliente.html` detectam `/api/health` e usam o servidor local automaticamente, sem precisar editar `config.js`.
+2. Variáveis: `ADMIN_PASSWORD`, `PUBLIC_URL`, `PORT`.
+3. Persistência: pasta `data/` (não versionada) — laudos, solicitações, comparáveis e usuários.
+4. Para internet: Render/Railway/Fly/VPS com disco persistente e HTTPS, ou Docker:
 
 ```bash
 docker build -t laudo .
@@ -144,6 +144,8 @@ docker run -d -p 8787:8787 -e ADMIN_PASSWORD=SUA_SENHA -e PUBLIC_URL=https://seu
 - [x] Layout v4 (SeuManualPro), tela de login e menu de módulos testados.
 - [x] CRUD de usuários, lista de laudos e lista de solicitações testados.
 - [x] Frontend publicado na conta `rafaworktp`.
+- [x] Índices automáticos (BCB), CUB (Sinduscon-MG) e SINAPI/MG (IBGE) com `indices.json` e workflow semanal.
+- [ ] Fazer o push das alterações de índices/CUB/SINAPI para ativar o workflow no GitHub.
 - [x] Supabase da Kathleen mantido ativo; projeto `Pdental` existente não foi alterado.
 - [x] Conta/repositório antigo do Bruno mantido intacto, sem exclusão (conforme solicitado).
 - [ ] Cloudflare Pages publicado (depende do login/API token da conta Cloudflare).

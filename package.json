@@ -5,6 +5,7 @@
   "description": "Laudo de Avaliação Imobiliária — NBR 14653",
   "scripts": {
     "build:pages": "node scripts/build-pages.mjs",
-    "deploy:pages": "npm run build:pages && wrangler pages deploy dist --project-name=laudo-avaliacao"
+    "deploy:pages": "npm run build:pages && wrangler pages deploy dist --project-name=laudo-avaliacao",
+    "atualizar:indices": "node scripts/atualizar-indices.mjs"
   }
 }

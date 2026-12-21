@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Solicitação de Avaliação de Imóvel</title>
+<link rel="icon" type="image/png" href="logo.png">
 <style>
 :root{--azul:#1F3864;--azul2:#2e75b6;--cinza:#F2F2F2;--borda:#c5cad3;--ok:#1e7e34;--erro:#b00020;--aviso:#8a5a00}
 *{box-sizing:border-box}
@@ -209,6 +210,13 @@ button.ok:hover{background:#084c42;border-color:#084c42}
         <label for="end">Endereço completo <span class="req">*</span></label>
         <input id="end" name="end" placeholder="Rua, número, complemento, bairro, cidade/UF, CEP" required>
         <span class="msg-erro" data-err="end">Informe o endereço.</span>
+      </div>
+      <div class="campo">
+        <label for="cep">CEP (preenche endereço automaticamente)</label>
+        <div style="display:flex;gap:8px">
+          <input id="cep" name="cep" inputmode="numeric" placeholder="00000-000" maxlength="9" style="flex:1">
+          <button type="button" class="sec" id="b-cep" style="white-space:nowrap">Buscar CEP</button>
+        </div>
       </div>
       <div class="campo">
         <label for="bairro">Bairro</label>
@@ -417,7 +425,8 @@ button.ok:hover{background:#084c42;border-color:#084c42}
   const WHATS = (params.get('w') || params.get('whats') || CFG.whatsapp || '').replace(/\D/g, '');
   const CLOUD = (CFG.supabase && CFG.supabase.url && CFG.supabase.anonKey) ? CFG.supabase : null;
   const DEFAULT_API = (location.protocol === 'http:' || location.protocol === 'https:') ? '/api/solicitacoes' : '';
-  const API = params.get('api') || CFG.apiUrl || (CLOUD ? '' : DEFAULT_API);
+  const API = params.get('api') || CFG.apiUrl || DEFAULT_API;
+  let usarLocal = false;
   const KEY = 'laudo_cliente_v1_' + (TOKEN || 'sem-token');
 
   const form = $('#form');
@@ -436,18 +445,24 @@ button.ok:hover{background:#084c42;border-color:#084c42}
     const cf = $('#como-funciona');
     if (cf) cf.innerHTML = '<strong>Como funciona:</strong> ao final, você pode <b>enviar online</b> (recomendado) ou baixar o arquivo e enviar ao engenheiro pelo WhatsApp/e-mail. O envio online aparece no botão verde abaixo.';
   };
-  if (CLOUD) {
+  const mostraNuvem = () => {
     mostraOnline();
     const cf = $('#como-funciona');
     if (cf) cf.innerHTML = '<strong>Como funciona:</strong> ao final, clique em <b>Enviar online</b>. Os dados e as fotos vão direto para a engenheira; você não precisa instalar nada.';
-  } else if (API) {
-    const precisaChecar = !params.get('api') && !CFG.apiUrl && DEFAULT_API;
-    if (precisaChecar) {
-      fetch('/api/health', { cache: 'no-store' })
-        .then(r => r.ok ? r.json() : null)
-        .then(j => { if (j && j.ok) mostraOnline(); })
-        .catch(() => {});
-    } else mostraOnline();
+  };
+  if (params.get('api') || CFG.apiUrl) {
+    usarLocal = true; mostraOnline();
+  } else if (DEFAULT_API) {
+    // servidor local (node server.js) tem prioridade; se não houver, usa a nuvem (Supabase)
+    fetch('/api/health', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => {
+        if (j && j.ok) { usarLocal = true; mostraOnline(); }
+        else if (CLOUD) mostraNuvem();
+      })
+      .catch(() => { if (CLOUD) mostraNuvem(); });
+  } else if (CLOUD) {
+    mostraNuvem();
   }
 
   const campos = () => {
@@ -718,15 +733,7 @@ button.ok:hover{background:#084c42;border-color:#084c42}
     const btn = $('#b-online');
     btn.disabled = true; btn.textContent = 'Enviando...';
     try {
-      if (CLOUD) {
-        const token = await enviarNuvem((i, total) => {
-          btn.textContent = total > 1 ? 'Enviando ' + (i + 1) + '/' + total + '...' : 'Enviando...';
-          $('#status-geral').textContent = 'Enviando ' + Math.round((i / total) * 100) + '%';
-        });
-        aposGerar('online');
-        $('#obrigado-texto').textContent = 'Solicitação enviada online. Protocolo: ' + token + '. A engenheira receberá os dados e as fotos.';
-        $('#status-geral').textContent = 'Enviado com sucesso.';
-      } else {
+      if (usarLocal || (!CLOUD && API)) {
         const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()) });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const resp = await r.json().catch(() => ({}));
@@ -735,12 +742,52 @@ button.ok:hover{background:#084c42;border-color:#084c42}
           $('#obrigado-texto').textContent = 'Solicitação enviada online. Protocolo: ' + resp.token + '. O engenheiro receberá os dados e as fotos.';
         }
         $('#status-geral').textContent = 'Enviado com sucesso.';
+      } else if (CLOUD) {
+        const token = await enviarNuvem((i, total) => {
+          btn.textContent = total > 1 ? 'Enviando ' + (i + 1) + '/' + total + '...' : 'Enviando...';
+          $('#status-geral').textContent = 'Enviando ' + Math.round((i / total) * 100) + '%';
+        });
+        aposGerar('online');
+        $('#obrigado-texto').textContent = 'Solicitação enviada online. Protocolo: ' + token + '. A engenheira receberá os dados e as fotos.';
+        $('#status-geral').textContent = 'Enviado com sucesso.';
+      } else {
+        throw new Error('envio online indisponível');
       }
     } catch (e) {
       alert('Não foi possível enviar online. Baixe o arquivo e envie pelo WhatsApp/e-mail.');
       $('#status-geral').textContent = 'Falha no envio online.';
     } finally {
       btn.disabled = false; btn.textContent = 'Enviar online';
+    }
+  };
+
+  // busca de endereço por CEP (BrasilAPI)
+  const bCep = $('#b-cep');
+  if (bCep) bCep.onclick = async () => {
+    const cep = String(($('#cep') || {}).value || '').replace(/\D/g, '');
+    if (cep.length !== 8) { alert('Informe um CEP com 8 dígitos.'); return; }
+    const old = bCep.textContent;
+    bCep.disabled = true; bCep.textContent = 'Buscando…';
+    try {
+      const r = await fetch('https://brasilapi.com.br/api/cep/v2/' + cep, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status === 404 ? 'CEP não encontrado' : 'HTTP ' + r.status);
+      const j = await r.json();
+      const cidadeUf = [j.city, j.state].filter(Boolean).join('/');
+      const end = $('#end');
+      if (j.street && end) {
+        const atual = String(end.value || '').trim();
+        if (!atual) end.value = [j.street, cep].join(', ');
+        else if (!atual.includes(j.street)) end.value = [j.street, atual].filter(Boolean).join(', ');
+      }
+      if (j.neighborhood && $('#bairro')) $('#bairro').value = j.neighborhood;
+      if (cidadeUf && $('#cidade')) $('#cidade').value = cidadeUf;
+      const sg = $('#status-geral');
+      if (sg) sg.textContent = 'CEP ' + cep + ': ' + [j.street, j.neighborhood, cidadeUf].filter(Boolean).join(' — ') + (j.street ? '' : ' (informe rua e número)');
+      salvarLocal();
+    } catch (e) {
+      alert('Não foi possível buscar o CEP: ' + e.message);
+    } finally {
+      bCep.disabled = false; bCep.textContent = old;
     }
   };
 

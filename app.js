@@ -762,6 +762,15 @@
       return { 'Content-Type': 'application/json', 'x-admin-key': this.key };
     },
     async init() {
+      // 1) Servidor local (node server.js) tem prioridade quando /api/health responde.
+      //    No GitHub Pages / Cloudflare Pages a rota não existe e o modo nuvem assume.
+      try {
+        const c = new AbortController();
+        const t = setTimeout(() => c.abort(), 2500);
+        const r = await fetch('/api/health', { cache: 'no-store', signal: c.signal });
+        clearTimeout(t);
+        if (r.ok) { this.mode = true; this.cloud = false; return true; }
+      } catch (e) { /* sem servidor local */ }
       if (Cloud.enabled) {
         this.cloud = true;
         this.mode = true;
@@ -772,15 +781,7 @@
         } else this.key = '';
         return true;
       }
-      try {
-        const c = new AbortController();
-        const t = setTimeout(() => c.abort(), 2500);
-        const r = await fetch('/api/health', { cache: 'no-store', signal: c.signal });
-        clearTimeout(t);
-        if (!r.ok) return false;
-        this.mode = true;
-        return true;
-      } catch (e) { return false; }
+      return false;
     },
     async login(p) {
       if (this.cloud) {
@@ -877,6 +878,8 @@
         return;
       }
       let p = q * fatOk;
+      const fatRow = g('fat');
+      if (isFinite(fatRow) && fatRow > 0) p = q * fatRow;
       ['fo', 'fl', 'fa', 'fp', 'fc', 'ft'].forEach(k => { const f = g(k); if (isFinite(f)) p *= f; });
       out.value = p.toFixed(2);
       const excluded = ex.has(i);
@@ -1321,21 +1324,25 @@
 
     if (val('data_vistoria') && val('data_emissao') && val('data_emissao') < val('data_vistoria')) warn.push('Data de emissão anterior à data da vistoria');
     const fd = N('fat_data');
-    if (isFinite(fd) && Math.abs(fd - 1) > 1e-9 && !val('indice')) warn.push('Fator de atualização diferente de 1 sem índice informado');
+    const temFatLinha = rowsOf('homog').some(tr => { const f = num(tr.querySelector('[data-k=fat]')); return isFinite(f) && Math.abs(f - 1) > 1e-9; });
+    if (((isFinite(fd) && Math.abs(fd - 1) > 1e-9) || temFatLinha) && !val('indice')) warn.push('Fator de atualização diferente de 1 sem índice informado');
     const desc = N('desc_oferta');
     if (isFinite(desc) && (desc < 0 || desc > 15)) err.push('Desconto de oferta fora de 0 a 15%');
 
     const base = (F('base_vu') || {}).value;
-    if (base === 'auto' && N('area_terreno_num') > 0 && N('area_constr_num') > 0) warn.push('Base automática do VU usa o terreno; se o imóvel é construído, selecione "área construída"');
+    if (effectiveBase() === 'auto' && N('area_terreno_num') > 0 && N('area_constr_num') > 0) warn.push('Base automática do VU usa o terreno; se o imóvel é construído, selecione "área construída"');
     if (N('area_constr_num') > N('area_terreno_num') && N('area_terreno_num') > 0) warn.push('Área construída maior que a do terreno: conferir (pode ser unidade autônoma)');
 
     // sample dates vs reference
     const ref = val('data_ref_date');
     if (/^\d{4}-\d{2}-\d{2}$/.test(ref) && (!isFinite(fd) || Math.abs(fd - 1) < 1e-9)) {
       const refDate = new Date(ref + 'T12:00:00');
-      rowsOf('amostra').forEach(tr => {
+      const homogRows = rowsOf('homog');
+      rowsOf('amostra').forEach((tr, i) => {
         const d = tr.querySelector('[data-k=data]')?.value;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return;
+        const fatLinha = num((homogRows[i] || { querySelector: () => null }).querySelector('[data-k=fat]'));
+        if (isFinite(fatLinha) && Math.abs(fatLinha - 1) > 1e-9) return;
         const dt = new Date(d + 'T12:00:00');
         const months = (refDate - dt) / (1000 * 60 * 60 * 24 * 30.44);
         if (months > 12) warn.push('Comparável com data ' + fmtDate(d) + ' há mais de 12 meses da data de referência, sem fator de atualização');
@@ -1357,6 +1364,9 @@
     const lines = [];
     const row = (k, v) => lines.push('<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>');
     row('Data de referência', (F('data_ref_date') || {}).value ? fmtDate(F('data_ref_date').value) : valOf('data_base'));
+    if (valOf('indice')) row('Índice de atualização', valOf('indice') + (valOf('indice_fonte') ? ' — ' + valOf('indice_fonte') : ''));
+    const fats = rowsOf('homog').map(tr => num(tr.querySelector('[data-k=fat]'))).filter((f, i) => f > 0 && Math.abs(f - 1) > 1e-9);
+    if (fats.length) row('Fatores de atualização por comparável', fats.map(f => fmtNum(f, 4)).join('; '));
     row('Tratamento', trat);
     row('Dados coletados / utilizados / excluídos', (valOf('st_n_col') || '—') + ' / ' + (isFinite(h.n) ? h.n : '—') + ' / ' + (valOf('st_n_excl') || '—'));
     if (trat === 'Tratamento por fatores') {
@@ -2222,7 +2232,8 @@
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.dataset && el.dataset.k === 'vu') el.dataset.manual = String(el.value || '').trim() === '' ? '' : '1';
-    if (el.dataset && ['q', 'fo', 'fa', 'fc', 'fp', 'fl', 'ft'].includes(el.dataset.k)) el.dataset.auto = '';
+    if (el.dataset && ['q', 'fo', 'fa', 'fc', 'fp', 'fl', 'ft', 'fat'].includes(el.dataset.k)) el.dataset.auto = '';
+    if (el.dataset && el.dataset.k === 'fat') el.dataset.manual = String(el.value || '').trim() === '' ? '' : '1';
     if (['d[c_a]', 'd[c_q]'].includes(el.name)) el.dataset.auto = '';
     if (['d[res_ext]', 'd[e_fund]', 'd[e_prec]', 'd[res_num]'].includes(el.name)) el.dataset.manual = String(el.value || '').trim() === '' ? '' : '1';
     dirty = true;
@@ -2346,6 +2357,165 @@
     avisa('Valores unitários copiados para a homogeneização. Confira os fatores.');
   };
   $('#b-chauvenet').onclick = detectChauvenet;
+
+  // ---------- índices oficiais (BCB) e CUB (Sinduscon-MG) ----------
+  const INDICE_SERIES = {
+    'IPCA / IBGE':  { key: 'ipca',  codigo: 433, nome: 'IPCA/IBGE',   fonte: 'BCB SGS 433' },
+    'IGP-M / FGV':  { key: 'igpm',  codigo: 189, nome: 'IGP-M/FGV',   fonte: 'BCB SGS 189' },
+    'INCC / FGV':   { key: 'incc',  codigo: 192, nome: 'INCC-DI/FGV', fonte: 'BCB SGS 192' },
+    'IGP-DI / FGV': { key: 'igpdi', codigo: 190, nome: 'IGP-DI/FGV',  fonte: 'BCB SGS 190' }
+  };
+  const MESES_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const mesLabel = ym => { const m = String(ym || '').match(/^(\d{4})-(\d{2})$/); return m ? MESES_PT[+m[2] - 1] + '/' + m[1] : String(ym || ''); };
+  const addMes = (ym, n) => { const [y, m] = String(ym).split('-').map(Number); const t = y * 12 + (m - 1) + n; return Math.floor(t / 12) + '-' + String((t % 12) + 1).padStart(2, '0'); };
+  let INDICES = null;
+  async function carregarIndices(forcar) {
+    if (INDICES && !forcar) return INDICES;
+    try {
+      const r = await fetch('indices.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      INDICES = await r.json();
+    } catch (e) { /* mantém o que houver */ }
+    atualizaStatusIndices();
+    return INDICES;
+  }
+  function atualizaStatusIndices() {
+    const el = document.getElementById('indices-status');
+    if (!el) return;
+    if (!INDICES) { el.textContent = 'Índices offline: a busca ao vivo no BCB será usada.'; return; }
+    const dt = INDICES.atualizado_em ? new Date(INDICES.atualizado_em).toLocaleDateString('pt-BR') : '';
+    const cub = INDICES.cub ? ' · CUB ' + mesLabel(INDICES.cub.mes) + ' (' + INDICES.cub.fonte + ')' : '';
+    const sinapi = INDICES.sinapi ? ' · SINAPI ' + mesLabel(INDICES.sinapi.mes) + ' (' + INDICES.sinapi.fonte + ')' : '';
+    el.textContent = 'Índices de ' + dt + cub + sinapi + '.';
+  }
+  async function buscarSerieBCB(codigo) {
+    const hoje = new Date();
+    const ini = new Date(2015, 0, 1);
+    const fmt = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    const r = await fetch('https://api.bcb.gov.br/dados/serie/bcdata.sgs.' + codigo + '/dados?formato=json&dataInicial=' + fmt(ini) + '&dataFinal=' + fmt(hoje), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const arr = await r.json();
+    const out = {};
+    (arr || []).forEach(it => {
+      const m = String(it.data || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (!m) return;
+      const v = Number(String(it.valor || '').replace(',', '.'));
+      if (isFinite(v)) out[m[3] + '-' + m[2]] = v;
+    });
+    return out;
+  }
+  function fatorAcumulado(serie, mesIni, mesFim) {
+    let f = 1, meses = 0, usadoAte = mesIni, faltou = false;
+    for (let m = addMes(mesIni, 1); m <= mesFim; m = addMes(m, 1)) {
+      if (serie[m] === undefined) { faltou = true; break; }
+      f *= (1 + serie[m] / 100); meses++; usadoAte = m;
+    }
+    return { fator: f, meses, usadoAte, faltou };
+  }
+  async function atualizarIndice() {
+    const sel = F('indice');
+    const escolha = sel ? sel.value : '';
+    const map = INDICE_SERIES[escolha];
+    if (!map) { alert('Escolha um índice de atualização (IPCA, IGP-M, INCC ou IGP-DI) na seção 5.1.'); return; }
+    const ref = String(valOf('data_ref_date') || '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(ref)) { alert('Informe a data de referência da avaliação (seção 5.1).'); return; }
+    const btn = document.getElementById('b-atualizar-indice');
+    const old = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Buscando índice…'; }
+    try {
+      let serie = null, origem = '';
+      try { serie = await buscarSerieBCB(map.codigo); origem = 'BCB ao vivo'; } catch (e) { serie = null; }
+      if (!serie || !Object.keys(serie).length) {
+        const ind = await carregarIndices();
+        if (ind && ind.series && ind.series[map.key]) { serie = ind.series[map.key]; origem = 'indices.json'; }
+      }
+      if (!serie || !Object.keys(serie).length) throw new Error('não foi possível obter a série do índice');
+      const samples = rowsOf('amostra');
+      ensureRows('homog', samples.length);
+      const hs = rowsOf('homog');
+      let aplicados = 0, semData = 0, primeiro = '', ultimo = '';
+      samples.forEach((s, i) => {
+        const dt = String((s.querySelector('[data-k=data]') || {}).value || '').slice(0, 7);
+        const h = hs[i]; if (!h) return;
+        const inp = h.querySelector('[data-k=fat]'); if (!inp) return;
+        if (!/^\d{4}-\d{2}$/.test(dt)) { semData++; return; }
+        const r = fatorAcumulado(serie, dt, ref);
+        inp.value = r.fator.toFixed(4);
+        inp.dataset.auto = '1';
+        delete inp.dataset.manual;
+        aplicados++;
+        if (!primeiro || dt < primeiro) primeiro = dt;
+        if (!ultimo || r.usadoAte > ultimo) ultimo = r.usadoAte;
+      });
+      if (!aplicados) { alert('Preencha a data dos comparáveis na tabela 5 para calcular a atualização.'); return; }
+      const fonte = map.nome + ' (' + map.fonte + ', ' + origem + ') — ' + mesLabel(primeiro) + ' a ' + mesLabel(ultimo) + (ultimo < ref ? ' (último índice disponível)' : '');
+      if (F('indice_fonte')) F('indice_fonte').value = fonte;
+      autoFactors();
+      tudo();
+      avisa(aplicados + ' comparável(is) atualizado(s) pelo ' + map.nome + (semData ? '; ' + semData + ' sem data.' : '.'));
+    } catch (e) {
+      alert('Não foi possível atualizar pelo índice: ' + e.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = old || 'Atualizar comparáveis pelo índice'; }
+    }
+  }
+  async function buscarCubAuto() {
+    const btn = document.getElementById('b-buscar-cub');
+    const old = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Buscando CUB…'; }
+    try {
+      const ind = await carregarIndices(true);
+      const cub = ind && ind.cub;
+      if (!cub || !cub.residencial) throw new Error('indices.json sem dados do CUB (rode scripts/atualizar-indices.mjs)');
+      const padrao = String(valOf('padrao_constr') || 'Normal').toLowerCase();
+      const chave = /baixo|popular|m[ií]nimo/.test(padrao) ? 'baixo' : /alto|luxo/.test(padrao) ? 'alto' : 'normal';
+      const proj = cub.projeto_padrao || 'R-8';
+      const tab = cub.residencial[chave] || {};
+      const valor = tab[proj] != null ? tab[proj] : (tab['R-8'] != null ? tab['R-8'] : Object.values(tab).find(v => typeof v === 'number'));
+      if (!(valor > 0)) throw new Error('valor do CUB não encontrado para o padrão ' + chave);
+      if (F('cub')) { F('cub').value = String(valor); delete F('cub').dataset.manual; }
+      if (F('cub_mes')) F('cub_mes').value = cub.mes || '';
+      if (F('cub_fonte')) F('cub_fonte').value = (cub.fonte || 'Sinduscon-MG') + ' — ' + proj + ' ' + chave + ' (' + (cub.mes || '') + ')';
+      const st = document.getElementById('cub-status');
+      if (st) st.innerHTML = 'CUB de ' + esc(mesLabel(cub.mes)) + ' (' + esc(cub.fonte || '') + ', ' + esc(proj) + ' ' + esc(chave) + '): R$ ' + fmtNum(valor, 2) + '/m². <a href="' + esc(cub.pdf || 'https://sinduscon-mg.org.br/cub/') + '" target="_blank" rel="noopener">Ver tabela oficial (PDF)</a>';
+      avisa('CUB preenchido: R$ ' + fmtNum(valor, 2) + '/m² (' + mesLabel(cub.mes) + ', ' + (cub.fonte || '') + ', ' + proj + ' ' + chave + ').');
+      tudo();
+    } catch (e) {
+      alert('Não foi possível buscar o CUB: ' + e.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = old || 'Buscar CUB (Sinduscon-MG)'; }
+    }
+  }
+  async function buscarSinapiAuto() {
+    const btn = document.getElementById('b-buscar-sinapi');
+    const old = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Buscando SINAPI…'; }
+    try {
+      const ind = await carregarIndices(true);
+      const s = ind && ind.sinapi;
+      if (!s || !s.com_desoneracao) throw new Error('indices.json sem dados do SINAPI (rode scripts/atualizar-indices.mjs)');
+      const valor = s.com_desoneracao.valor_m2;
+      if (!(valor > 0)) throw new Error('valor do SINAPI não encontrado');
+      if (F('cub')) { F('cub').value = String(valor); delete F('cub').dataset.manual; }
+      if (F('cub_mes')) F('cub_mes').value = s.mes || '';
+      if (F('cub_fonte')) F('cub_fonte').value = (s.fonte || 'SINAPI/IBGE') + ' — ' + (s.estado || 'MG') + ' (com desoneração, ' + (s.mes || '') + ')';
+      const st = document.getElementById('cub-status');
+      if (st) st.innerHTML = 'SINAPI de ' + esc(mesLabel(s.mes)) + ' (' + esc(s.fonte || '') + '/' + esc(s.estado || 'MG') + '): com desoneração R$ ' + fmtNum(valor, 2) + '/m²; sem desoneração R$ ' + fmtNum(s.sem_desoneracao ? s.sem_desoneracao.valor_m2 : NaN, 2) + '/m². <a href="https://sidra.ibge.gov.br/tabela/2296" target="_blank" rel="noopener">Ver tabela oficial (IBGE)</a>';
+      avisa('SINAPI preenchido: R$ ' + fmtNum(valor, 2) + '/m² (' + mesLabel(s.mes) + ', ' + (s.fonte || 'SINAPI/IBGE') + '/' + (s.estado || 'MG') + ', com desoneração).');
+      tudo();
+    } catch (e) {
+      alert('Não foi possível buscar o SINAPI: ' + e.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = old || 'Buscar SINAPI (IBGE-MG)'; }
+    }
+  }
+  const bAtualizarIndice = document.getElementById('b-atualizar-indice');
+  if (bAtualizarIndice) bAtualizarIndice.onclick = atualizarIndice;
+  const bBuscarCub = document.getElementById('b-buscar-cub');
+  if (bBuscarCub) bBuscarCub.onclick = buscarCubAuto;
+  const bBuscarSinapi = document.getElementById('b-buscar-sinapi');
+  if (bBuscarSinapi) bBuscarSinapi.onclick = buscarSinapiAuto;
+
   $('#b-cub').onclick = () => {
     const cub = N('cub'), area = N('cub_area'), fator = isFinite(N('cub_fator')) ? N('cub_fator') : 1;
     if (!(cub > 0) || !(area > 0)) { alert('Informe o CUB e a área para calcular a reedificação.'); return; }
@@ -2701,6 +2871,7 @@
   tudo();
   avisa('');
   initViews();
+  carregarIndices();
 
   (async () => {
     try {
