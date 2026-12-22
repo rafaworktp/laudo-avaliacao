@@ -149,7 +149,7 @@ docker run -d -p 8787:8787 -e ADMIN_PASSWORD=SUA_SENHA -e PUBLIC_URL=https://seu
 - [x] Campos CIB (Sinter/RFB) no laudo e no formulário do cliente, com validação do formato e link para consulta.
 - [x] Lote 1: busca de modelos, pressupostos estatísticos, gráficos SVG, importação CSV/Excel, exportação Word (.doc), “para subir de grau”, PWA offline e fotos com GPS.
 - [x] Fase 0 da plataforma: Dashboard, Clientes, Imóveis, Obras, Documentos, Configurações (marca/white-label) e API local (`/api/clientes`, `/api/imoveis`, `/api/obras`, `/api/documentos`).
-- [ ] Executar `supabase/plataforma.sql` no SQL Editor do Supabase para ativar a sincronização na nuvem dos novos cadastros.
+- [x] Executar `supabase/plataforma.sql` no SQL Editor do Supabase para ativar a sincronização na nuvem dos novos cadastros (aplicado em 22/12/2026: tabelas `clientes`, `imoveis`, `obras`, `documentos` com RLS; CRUD autenticado testado e anon bloqueado).
 - [ ] Fazer o push das alterações de índices/CUB/SINAPI para ativar o workflow no GitHub.
 - [x] Supabase da Kathleen mantido ativo; projeto `Pdental` existente não foi alterado.
 - [x] Conta/repositório antigo do Bruno mantido intacto, sem exclusão (conforme solicitado).

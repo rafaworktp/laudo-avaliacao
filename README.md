@@ -408,3 +408,4 @@ O sistema deixou de ser apenas um laudo e passou a ser uma **plataforma modular*
 - UI: cadastro de cliente, imóvel (vinculado ao cliente, CIB normalizado `QWE1234-5`, áreas), obra (cliente/imóvel vinculados, valor R$ 350.000, datas), documento; edição de obra; exclusão de documento; dashboard atualizado (1 obra ativa, 1 cliente, 1 imóvel).
 - Configurações: alteração do subtítulo da marca refletiu no sidebar e “Restaurar padrão” reverteu; exportação/importação de backup disponíveis.
 - Módulo de laudo existente segue acessível (Laudos, Formulário) sem regressões.
+- Supabase (nuvem): `supabase/plataforma.sql` aplicado no projeto `laudo-avaliacao`; login autenticado OK; CRUD nas 4 tabelas OK (201/200/204); leitura anônima bloqueada (401).

@@ -311,7 +311,7 @@
       corpo: inp('Nome da obra *', 'f-nome', o.nome, null, 'full') + sel('Cliente', 'f-cliente', o.cliente_id || '', opcoesDe(cli.lista, 'nome')) + sel('Imóvel', 'f-imovel', o.imovel_id || '', opcoesDe(imv.lista, 'apelido')) + sel('Tipo de obra', 'f-tipo', o.tipo || 'Construção', ['Construção', 'Reforma', 'Ampliação', 'Regularização', 'Infraestrutura', 'Outro']) + sel('Status', 'f-status', o.status || 'Planejamento', STATUS_OBRA) + inp('Valor contratado (R$)', 'f-valor', o.valor_contratado, { type: 'number', extra: 'step="any"' }) + inp('Data de início', 'f-inicio', o.data_inicio, { type: 'date' }) + inp('Previsão de término', 'f-fim', o.data_fim, { type: 'date' }) + inp('Responsável técnico', 'f-resp', o.responsavel || (CORE.config && CORE.config.engenheiro) || '') + inp('ART / RRT', 'f-art', o.art) + inp('Endereço da obra', 'f-end', o.endereco, null, 'full') + ta('Observações', 'f-obs', o.observacoes, 'full'),
       salvar: async m => {
         const nome = val(m, 'f-nome'); if (!nome) throw new Error('Informe o nome da obra.');
-        await salvarEnt('obras', { id: o.id, nome, cliente_id: val(m, 'f-cliente'), imovel_id: val(m, 'f-imovel'), tipo: val(m, 'f-tipo'), status: val(m, 'f-status'), valor_contratado: num(val(m, 'f-valor')), data_inicio: val(m, 'f-inicio'), data_fim: val(m, 'f-fim'), responsavel: val(m, 'f-resp'), art: val(m, 'f-art'), endereco: val(m, 'f-end'), observacoes: val(m, 'f-obs') });
+        await salvarEnt('obras', { id: o.id, nome, cliente_id: val(m, 'f-cliente'), imovel_id: val(m, 'f-imovel'), tipo: val(m, 'f-tipo'), status: val(m, 'f-status'), valor_contratado: num(val(m, 'f-valor')), data_inicio: val(m, 'f-inicio') || null, data_fim: val(m, 'f-fim') || null, responsavel: val(m, 'f-resp'), art: val(m, 'f-art'), endereco: val(m, 'f-end'), observacoes: val(m, 'f-obs') });
         renderObras();
       }
     });
@@ -358,7 +358,7 @@
       corpo: sel('Tipo', 'f-tipo', d.tipo || 'Matrícula', TIPOS_DOC) + inp('Data do documento', 'f-data', d.data, { type: 'date' }) + inp('Nome / descrição *', 'f-nome', d.nome, null, 'full') + inp('Número', 'f-numero', d.numero) + inp('Observações', 'f-obs', d.observacoes) + sel('Cliente', 'f-cliente', d.cliente_id || '', opcoesDe(cli.lista, 'nome')) + sel('Imóvel', 'f-imovel', d.imovel_id || '', opcoesDe(imv.lista, 'apelido')) + sel('Obra', 'f-obra', d.obra_id || '', opcoesDe(obr.lista, 'nome'), 'full'),
       salvar: async m => {
         const nome = val(m, 'f-nome'); if (!nome) throw new Error('Informe o nome/descrição do documento.');
-        await salvarEnt('documentos', { id: d.id, tipo: val(m, 'f-tipo'), nome, numero: val(m, 'f-numero'), data: val(m, 'f-data'), cliente_id: val(m, 'f-cliente'), imovel_id: val(m, 'f-imovel'), obra_id: val(m, 'f-obra'), observacoes: val(m, 'f-obs') });
+        await salvarEnt('documentos', { id: d.id, tipo: val(m, 'f-tipo'), nome, numero: val(m, 'f-numero'), data: val(m, 'f-data') || null, cliente_id: val(m, 'f-cliente'), imovel_id: val(m, 'f-imovel'), obra_id: val(m, 'f-obra'), observacoes: val(m, 'f-obs') });
         renderDocumentos();
       }
     });
