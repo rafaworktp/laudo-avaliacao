@@ -288,7 +288,7 @@ Preencha a tabela **5.0.1** (idade, conservação 1–5, esquina, topografia, di
 - **Laudos**: lista com busca, filtro, status, valor, abertura e exclusão.
 - **Usuários**: cadastro da equipe (nome, e-mail, telefone, cargo e status) no Supabase.
 - **Solicitações**: lista de pedidos online com importação e exclusão.
-- Identidade visual inspirada no **SeuManualPro**: verde/teal, cartões arredondados e tipografia Plus Jakarta Sans.
+- **Identidade visual na paleta da logo**: preto onyx (#141416), dourado champanhe (#C6A15B) e off-white (#F7F5F0), com sidebar escura, detalhes dourados e a mesma paleta no formulário do cliente e no laudo impresso. A logo é um selo circular preto com anel dourado, tipografia branca e skyline dourado.
 - **Logo** no sidebar, na tela de login, no timbre impresso e no formulário do cliente.
 - Cards por seção, tabelas compactas, fórmulas em bloco técnico.
 - Barra superior com ações principais; ações secundárias em **⋯ Mais**.
