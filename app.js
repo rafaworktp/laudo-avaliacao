@@ -981,16 +981,17 @@
         return { ok: true };
       }
 
-      // ---------- plataforma: clientes, imóveis, obras, documentos ----------
-      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos)(?:\/([^/]+))?$/);
+      // ---------- plataforma: clientes, imóveis, obras, documentos, etapas, rdo, medições ----------
+      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes)(?:\/([^/]+))?$/);
       if (platMatch) {
         await this.auth();
-        const table = platMatch[1];
+        const ent = platMatch[1];
+        const table = { clientes: 'clientes', imoveis: 'imoveis', obras: 'obras', documentos: 'documentos', etapas: 'obras_etapas', rdo: 'obras_rdo', medicoes: 'obras_medicoes' }[ent];
         const id = platMatch[2] ? decodeURIComponent(platMatch[2]) : null;
-        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc' }[table];
+        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc', etapas: 'ordem.asc', rdo: 'data.desc', medicoes: 'numero.desc' }[ent];
         if (method === 'GET' && !id) {
           const rows = await this.raw('/rest/v1/' + table + '?select=*&order=' + ordem);
-          return { ok: true, lista: rows || [], entidade: table };
+          return { ok: true, lista: rows || [], entidade: ent };
         }
         if (method === 'POST' || method === 'PUT') {
           const obj = Object.assign({}, body || {});
@@ -1001,7 +1002,7 @@
             headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
             body: JSON.stringify(obj)
           });
-          return { ok: true, item: rows && rows[0], entidade: table };
+          return { ok: true, item: rows && rows[0], entidade: ent };
         }
         if (method === 'DELETE' && id) {
           await this.raw('/rest/v1/' + table + '?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });

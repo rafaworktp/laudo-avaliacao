@@ -312,9 +312,9 @@ async function handleApi(req, res, url) {
     return;
   }
 
-  // ---------- plataforma: clientes, imóveis, obras, documentos ----------
-  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json' };
-  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos)(?:\/([^/]+))?$/);
+  // ---------- plataforma: clientes, imóveis, obras, documentos, etapas, rdo, medições ----------
+  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json', etapas: 'etapas.json', rdo: 'rdo.json', medicoes: 'medicoes.json' };
+  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes)(?:\/([^/]+))?$/);
   if (entMatch) {
     if (!requireAdmin(req, res)) return;
     const ent = entMatch[1];
@@ -322,7 +322,7 @@ async function handleApi(req, res, url) {
     const ler = () => { const j = readJson(file, []); return Array.isArray(j) ? j : []; };
     const id = entMatch[2] ? safeId(decodeURIComponent(entMatch[2])) : null;
     if (req.method === 'GET' && !id) {
-      const arr = ler().slice().sort((a, b) => String(a.nome || a.apelido || '').localeCompare(String(b.nome || b.apelido || ''), 'pt-BR'));
+      const arr = ler().slice().sort((a, b) => String(a.nome || a.apelido || a.data || '').localeCompare(String(b.nome || b.apelido || b.data || ''), 'pt-BR'));
       json(res, 200, { ok: true, lista: arr, entidade: ent });
       return;
     }

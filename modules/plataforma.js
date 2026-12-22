@@ -146,7 +146,7 @@
     const erro = cli.erro || imv.erro || obr.erro || doc.erro;
     const modulos = [
       { view: 'laudos', nome: 'Laudos e Avaliações', desc: 'NBR 14653 · fatores, OLS, índices, CIB/Sinter', qtd: arr.length + ' laudo(s)' },
-      { view: 'obras', nome: 'Acompanhamento de Obras', desc: 'Cadastro da obra · cronograma e RDO na próxima etapa', qtd: obr.lista.length + ' obra(s)' },
+      { view: 'obras', nome: 'Acompanhamento de Obras', desc: 'Cronograma físico-financeiro, RDO, medições e relatórios', qtd: obr.lista.length + ' obra(s)' },
       { view: 'clientes', nome: 'Clientes', desc: 'Pessoas físicas e jurídicas', qtd: cli.lista.length + ' cliente(s)' },
       { view: 'imoveis', nome: 'Imóveis', desc: 'Matrícula, CIB, áreas, endereço', qtd: imv.lista.length + ' imóvel(is)' },
       { view: 'documentos', nome: 'Documentos', desc: 'Matrículas, IPTU, ART, contratos', qtd: doc.lista.length + ' documento(s)' },
@@ -399,6 +399,9 @@
       r.readAsText(f);
     };
   }
+
+  // helpers compartilhados com outros módulos (ex.: modules/obras.js)
+  window.PlataformaUI = { abrirModal, fecharModal, val, inp, sel, ta, vazio, avisoConexao, salvarEnt, ligarCep, dataBR, dataHora, num, toast, esc, fmtBRL, fmtNum };
 
   // ---------- boot ----------
   garantirViews();

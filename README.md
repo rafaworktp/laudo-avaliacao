@@ -3,6 +3,7 @@
 Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo método comparativo direto (NBR 14653-1:2019 / NBR 14653-2:2011), com:
 
 - **plataforma de engenharia (Fase 0)**: Dashboard, Laudos, Obras, Clientes, Imóveis, Documentos e Configurações (marca/white-label), com tenant `empresa` desde já;
+- **Módulo Obras (Fase 1)**: cronograma físico-financeiro com curva S, diário de obra (RDO) offline com fotos GPS, medições com boletim, relatório PDF/Word e portal do cliente em HTML;
 - **cálculo automático** por fatores ou por regressão linear (OLS);
 - **busca de modelos** (combinações de variáveis × linear/semilog/log-log, ordenadas por R² ajustado) e **pressupostos estatísticos** (Shapiro-Wilk, Jarque-Bera, Breusch-Pagan, White, correlação/VIF, resíduos > 2σ, Cook, sinais esperados);
 - **gráficos automáticos no laudo** (qh por comparável, boxplot, observado × previsto, resíduos padronizados);
@@ -73,7 +74,9 @@ No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 | `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png` | PWA: instalação no celular/desktop e cache offline do app (service worker). |
 | `core/plataforma.js` | Núcleo da plataforma: tenant, marca (white-label), dados de clientes/imóveis/obras/documentos com cache local + sincronização. |
 | `modules/plataforma.js` | Módulos Dashboard, Clientes, Imóveis, Obras, Documentos e Configurações. |
+| `modules/obras.js` | Módulo Obras (Fase 1): cronograma/curva S, RDO offline com fotos GPS, medições, relatórios e portal do cliente. |
 | `supabase/plataforma.sql` | Script SQL para criar as tabelas `clientes`, `imoveis`, `obras`, `documentos` no Supabase (com RLS para autenticados). |
+| `supabase/obras.sql` | Script SQL para criar as tabelas `obras_etapas`, `obras_rdo` e `obras_medicoes` no Supabase (com RLS). |
 | `scripts/atualizar-indices.mjs` | Busca os índices no BCB, o CUB no Sinduscon-MG e o SINAPI no IBGE e regrava `indices.json`. |
 | `.github/workflows/atualizar-indices.yml` | Executa o script semanalmente (segunda-feira) e commita `indices.json` se houver mudança. |
 | `server.js` | Servidor Node.js opcional (modo local/legado), com laudos, solicitações, comparáveis e usuários em `data/`. |
@@ -409,3 +412,23 @@ O sistema deixou de ser apenas um laudo e passou a ser uma **plataforma modular*
 - Configurações: alteração do subtítulo da marca refletiu no sidebar e “Restaurar padrão” reverteu; exportação/importação de backup disponíveis.
 - Módulo de laudo existente segue acessível (Laudos, Formulário) sem regressões.
 - Supabase (nuvem): `supabase/plataforma.sql` aplicado no projeto `laudo-avaliacao`; login autenticado OK; CRUD nas 4 tabelas OK (201/200/204); leitura anônima bloqueada (401).
+- Supabase (Fase 1): `supabase/obras.sql` aplicado; CRUD autenticado OK em `obras_etapas`, `obras_rdo` e `obras_medicoes` (201/200/204); anon bloqueado (401).
+
+---
+
+## 16. Módulo Obras — Fase 1 (MVP)
+
+Dentro de **Obras**, o botão **Abrir** entra no acompanhamento da obra com quatro abas:
+
+- **Cronograma**: etapas com nome, peso (%), valor (R$), datas previstas, % previsto (linear pelo período) e % executado; situação (Pendente / Em andamento / Atrasada / Concluída); totais de peso; **curva S** (previsto tracejado dourado × realizado preto, com pontos nas medições).
+- **Diário de obra (RDO)**: registros com data, clima, equipe, equipamentos, atividades, ocorrências e **fotos com data/hora e GPS** (reduzidas e salvas no registro). Funciona offline (cache local) e sincroniza depois.
+- **Medições**: cada medição informa o % acumulado por etapa; o sistema calcula o valor medido na medição, o acumulado e o saldo, atualiza o % executado das etapas e gera o **Boletim de Medição** (impressão/PDF). Excluir uma medição recalcula as etapas pela medição anterior.
+- **Relatórios**: **Imprimir/PDF** (relatório de acompanhamento com resumo, cronograma, curva S, medições e RDOs com fotos), **Exportar Word (.doc)** (gráfico convertido para PNG) e **Portal do cliente (.html)** — arquivo HTML independente, com a marca do escritório, andamento, cronograma, curva S, medições e fotos, para enviar ao cliente sem precisar de servidor.
+
+As entidades novas usam os endpoints `/api/etapas`, `/api/rdo` e `/api/medicoes` (arquivos `data/etapas.json`, `data/rdo.json`, `data/medicoes.json` no modo local; tabelas `obras_etapas`, `obras_rdo`, `obras_medicoes` no Supabase).
+
+### Testes da Fase 1
+- Obra de teste R$ 300.000 com 3 etapas (Fundação 30% / R$ 90.000; Estrutura 40% / R$ 120.000; Acabamento 30% / R$ 90.000): peso total 100%, curva S gerada.
+- RDO com foto e GPS simulado (−21,2531 / −45,0752 ±12 m): foto e metadados exibidos e salvos.
+- Medição 1 (Fundação 100%, Estrutura 25%): 40,0% físico, R$ 120.000,00 medido, saldo R$ 180.000,00. Medição 2 (Estrutura 60%, Acabamento 10%): 57,0% físico, R$ 51.000,00 na medição, acumulado R$ 171.000,00, saldo R$ 129.000,00. Boletim de Medição nº 1 conferido.
+- Relatórios: impressão preenche o relatório completo; Word (.doc) com título, curva S em PNG e RDOs; portal do cliente (.html) autocontido com logo, curva S, fotos e medições.
