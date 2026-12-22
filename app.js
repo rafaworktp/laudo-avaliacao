@@ -981,6 +981,35 @@
         return { ok: true };
       }
 
+      // ---------- plataforma: clientes, imóveis, obras, documentos ----------
+      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos)(?:\/([^/]+))?$/);
+      if (platMatch) {
+        await this.auth();
+        const table = platMatch[1];
+        const id = platMatch[2] ? decodeURIComponent(platMatch[2]) : null;
+        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc' }[table];
+        if (method === 'GET' && !id) {
+          const rows = await this.raw('/rest/v1/' + table + '?select=*&order=' + ordem);
+          return { ok: true, lista: rows || [], entidade: table };
+        }
+        if (method === 'POST' || method === 'PUT') {
+          const obj = Object.assign({}, body || {});
+          if (!obj.id) throw new Error('id obrigatório');
+          delete obj._synced;
+          const rows = await this.raw('/rest/v1/' + table + '?on_conflict=id&select=*', {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+            body: JSON.stringify(obj)
+          });
+          return { ok: true, item: rows && rows[0], entidade: table };
+        }
+        if (method === 'DELETE' && id) {
+          await this.raw('/rest/v1/' + table + '?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+          return { ok: true };
+        }
+        throw new Error('método não suportado');
+      }
+
       throw new Error('rota não encontrada');
     }
   };
@@ -1868,35 +1897,56 @@
     if (!form || !barra || !folha || $('.app')) return;
     const app = document.createElement('div'); app.className = 'app';
     const sidebar = document.createElement('aside'); sidebar.className = 'sidebar';
+    const BR = Object.assign({ nome: 'Kathleen Goulart', subtitulo: 'Engenharia de Avaliações', logo: 'logo.png' }, CFG.marca || {});
     const ico = {
+      dash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
       laudos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>',
       form: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+      obras: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg>',
+      clientes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg>',
+      imoveis: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
+      docs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v5h5"/><path d="M10 12h5M10 16h5"/></svg>',
+      config: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
       sol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
       users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><path d="M16 11a3 3 0 100-6"/><path d="M17 20c0-2 1-3 3-3.5"/></svg>'
     };
     sidebar.innerHTML = `
       <div class="brand">
-        <div class="mark"><img src="logo.png" alt="Kathleen Goulart"></div>
-        <div><div class="name">Kathleen Goulart</div><div class="sub">Engenharia de Avaliações</div></div>
+        <div class="mark"><img src="${esc(BR.logo || 'logo.png')}" alt="${esc(BR.nome || '')}"></div>
+        <div><div class="name">${esc(BR.nome || '')}</div><div class="sub">${esc(BR.subtitulo || '')}</div></div>
       </div>
       <select class="nav-mobile" id="nav-mobile" aria-label="Ir para">
         <option value="">Ir para…</option>
-        <optgroup label="Módulos">
+        <optgroup label="Plataforma">
+          <option value="view:dashboard">Dashboard</option>
           <option value="view:laudos">Laudos</option>
-          <option value="view:form">Formulário</option>
+          <option value="view:obras">Obras</option>
+          <option value="view:clientes">Clientes</option>
+          <option value="view:imoveis">Imóveis</option>
+          <option value="view:documentos">Documentos</option>
+        </optgroup>
+        <optgroup label="Laudo">
+          <option value="view:form">Formulário do laudo</option>
           <option value="view:solicitacoes">Solicitações online</option>
           <option value="view:usuarios">Usuários</option>
+        </optgroup>
+        <optgroup label="Sistema">
+          <option value="view:config">Configurações</option>
         </optgroup>
         <optgroup label="Seções do laudo">
           <option value="sec-1">1. Identificação</option><option value="sec-2">2. Imóvel</option><option value="sec-3">3. Vistoria</option><option value="sec-4">4. Região</option><option value="sec-5">5. Mercado</option><option value="sec-6">6. Metodologia</option><option value="sec-7">7. Tratamento</option><option value="sec-8">8. Graus</option><option value="sec-9">9. Resultado</option><option value="sec-10">10. Encerramento</option><option value="sec-11">Anexo A</option>
         </optgroup>
       </select>
       <nav class="nav" id="nav-principal">
-        <div class="nav-group">Menu</div>
+        <div class="nav-group">Plataforma</div>
+        <a href="#" class="module-link" data-view="dashboard">${ico.dash}<span>Dashboard</span></a>
         <a href="#" class="module-link" data-view="laudos">${ico.laudos}<span>Laudos</span></a>
+        <a href="#" class="module-link" data-view="obras">${ico.obras}<span>Obras</span></a>
+        <a href="#" class="module-link" data-view="clientes">${ico.clientes}<span>Clientes</span></a>
+        <a href="#" class="module-link" data-view="imoveis">${ico.imoveis}<span>Imóveis</span></a>
+        <a href="#" class="module-link" data-view="documentos">${ico.docs}<span>Documentos</span></a>
+        <div class="nav-group">Laudo</div>
         <a href="#" class="module-link active" data-view="form">${ico.form}<span>Formulário</span></a>
-        <a href="#" class="module-link" data-view="solicitacoes">${ico.sol}<span>Solicitações</span></a>
-        <a href="#" class="module-link" data-view="usuarios">${ico.users}<span>Usuários</span></a>
         <div class="nav-group nav-group-sections">Seções do laudo</div>
         <div class="nav-sections" id="nav-secoes">
           <a href="#sec-1">1. Identificação</a>
@@ -1911,9 +1961,13 @@
           <a href="#sec-10">10. Encerramento</a>
           <a href="#sec-11">Anexo A</a>
         </div>
+        <div class="nav-group">Sistema</div>
+        <a href="#" class="module-link" data-view="solicitacoes">${ico.sol}<span>Solicitações</span></a>
+        <a href="#" class="module-link" data-view="usuarios">${ico.users}<span>Usuários</span></a>
+        <a href="#" class="module-link" data-view="config">${ico.config}<span>Configurações</span></a>
       </nav>
       <div class="side-status" id="side-server">Modo local</div>
-      <div class="foot">NBR 14653-1:2019<br>NBR 14653-2:2011<br>Uso profissional</div>`;
+      <div class="foot">NBR 14653-1:2019<br>NBR 14653-2:2011<br>Plataforma de engenharia</div>`;
     sidebar.querySelectorAll('#nav-secoes a').forEach(a => {
       const m = a.textContent.trim().match(/^(\d+)\.\s*(.*)$/);
       if (m) a.innerHTML = '<span class="nav-num">' + m[1] + '</span><span>' + m[2] + '</span>';
@@ -2193,15 +2247,16 @@
     gate.className = 'login-gate';
     gate.id = 'login-gate';
     gate.hidden = true;
+    const BR = Object.assign({ nome: 'Kathleen Goulart', subtitulo: 'Engenharia de Avaliações', logo: 'logo.png' }, CFG.marca || {});
     gate.innerHTML = `
       <div class="lg-brand">
-        <div class="lg-brand-top"><img src="logo.png" alt="Kathleen Goulart"><div><b>Kathleen Goulart</b><span>Engenharia de Avaliações</span></div></div>
+        <div class="lg-brand-top"><img src="${esc(BR.logo || 'logo.png')}" alt="${esc(BR.nome || '')}"><div><b>${esc(BR.nome || '')}</b><span>${esc(BR.subtitulo || '')}</span></div></div>
         <div class="lg-hero">
-          <h2>Laudos de avaliação com rigor técnico.</h2>
-          <p>Sistema de avaliação de imóveis urbanos conforme NBR 14653-1:2019 e NBR 14653-2:2011.</p>
+          <h2>Engenharia com rigor técnico.</h2>
+          <p>Plataforma de laudos, obras, vistorias e gestão de engenharia.</p>
           <ul>
-            <li>Cálculo automático por fatores e regressão linear</li>
-            <li>Link online para o cliente preencher e enviar</li>
+            <li>Laudos de avaliação conforme NBR 14653</li>
+            <li>Acompanhamento de obras, clientes, imóveis e documentos</li>
             <li>Sincronização segura entre seus computadores</li>
           </ul>
         </div>
@@ -2209,8 +2264,8 @@
       </div>
       <div class="lg-panel">
         <form class="lg-card" id="login-form">
-          <img class="lg-logo" src="logo.png" alt="Kathleen Goulart">
-          <div class="lg-mobile-brand">Kathleen Goulart · Engenharia de Avaliações</div>
+          <img class="lg-logo" src="${esc(BR.logo || 'logo.png')}" alt="${esc(BR.nome || '')}">
+          <div class="lg-mobile-brand">${esc(BR.nome || '')} · ${esc(BR.subtitulo || '')}</div>
           <h1>Seja bem-vindo!</h1>
           <p>Entre com a conta da engenheira para acessar o painel.</p>
           <label for="login-email">E-mail</label>
@@ -3238,17 +3293,21 @@
     return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
+  const VIEW_TITLES = { dashboard: 'Dashboard', laudos: 'Laudos', obras: 'Obras', clientes: 'Clientes', imoveis: 'Imóveis', documentos: 'Documentos', form: 'Laudo de Avaliação', solicitacoes: 'Solicitações', usuarios: 'Usuários', config: 'Configurações' };
   function setView(name) {
     currentView = name;
     document.body.dataset.view = name;
     document.querySelectorAll('.view').forEach(v => { v.hidden = v.dataset.view !== name; });
     document.querySelectorAll('.module-link').forEach(a => a.classList.toggle('active', a.dataset.view === name));
     const tt = document.querySelector('.topbar-title');
-    if (tt) tt.textContent = 'Laudo de Avaliação';
+    if (tt) tt.textContent = VIEW_TITLES[name] || 'Laudo de Avaliação';
     const nm = document.getElementById('nav-mobile'); if (nm) nm.value = '';
     if (name === 'laudos') renderLaudos();
     if (name === 'solicitacoes') renderSolicitacoes();
     if (name === 'usuarios') renderUsuarios();
+    if (window.PlataformaViews && typeof window.PlataformaViews[name] === 'function') {
+      try { window.PlataformaViews[name](); } catch (e) { console.error(e); }
+    }
     if (name === 'form') setTimeout(() => { if (typeof window.__updateNav === 'function') window.__updateNav(); }, 90);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -3571,7 +3630,17 @@
       avisa((Server.cloud ? 'Nuvem online' : 'Servidor online') + ', mas sem autenticação: ' + e.message);
       if (Server.cloud) showLoginGate();
     }
+    try { window.dispatchEvent(new Event('plataforma:conexao')); } catch (e) { /* ignora */ }
   })();
+
+  // Núcleo exposto para os módulos da plataforma (dashboard, obras, clientes, imóveis, documentos, configurações)
+  window.PlataformaCore = {
+    get server() { return Server; },
+    setView, toast: showToast, avisar: avisa, fmtBRL, fmtNum, fmtDate, esc,
+    getLaudos: () => ler(),
+    marca: CFG.marca || {},
+    config: CFG
+  };
 
   // PWA: service worker para uso offline no celular/tablet
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

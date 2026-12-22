@@ -312,6 +312,45 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  // ---------- plataforma: clientes, imóveis, obras, documentos ----------
+  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json' };
+  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos)(?:\/([^/]+))?$/);
+  if (entMatch) {
+    if (!requireAdmin(req, res)) return;
+    const ent = entMatch[1];
+    const file = path.join(DATA, ENTIDADES[ent]);
+    const ler = () => { const j = readJson(file, []); return Array.isArray(j) ? j : []; };
+    const id = entMatch[2] ? safeId(decodeURIComponent(entMatch[2])) : null;
+    if (req.method === 'GET' && !id) {
+      const arr = ler().slice().sort((a, b) => String(a.nome || a.apelido || '').localeCompare(String(b.nome || b.apelido || ''), 'pt-BR'));
+      json(res, 200, { ok: true, lista: arr, entidade: ent });
+      return;
+    }
+    if (req.method === 'POST' || req.method === 'PUT') {
+      const b = await readBody(req);
+      const arr = ler();
+      const agora = new Date().toISOString();
+      const recId = id || safeId(b.id || '');
+      if (!recId) { json(res, 400, { ok: false, erro: 'id obrigatório' }); return; }
+      const idx = arr.findIndex(x => String(x.id) === String(recId));
+      const anterior = idx >= 0 ? arr[idx] : null;
+      const item = Object.assign({}, anterior || {}, b, { id: recId, criado_em: (anterior && anterior.criado_em) || b.criado_em || agora, atualizado_em: agora });
+      delete item._synced;
+      if (idx >= 0) arr[idx] = item; else arr.push(item);
+      writeJson(file, arr);
+      json(res, 200, { ok: true, item, entidade: ent });
+      return;
+    }
+    if (req.method === 'DELETE' && id) {
+      const arr = ler();
+      writeJson(file, arr.filter(x => String(x.id) !== id));
+      json(res, 200, { ok: true });
+      return;
+    }
+    json(res, 405, { ok: false, erro: 'método não suportado' });
+    return;
+  }
+
   json(res, 404, { ok: false, erro: 'rota não encontrada' });
 }
 

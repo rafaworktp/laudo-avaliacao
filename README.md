@@ -2,6 +2,7 @@
 
 Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo método comparativo direto (NBR 14653-1:2019 / NBR 14653-2:2011), com:
 
+- **plataforma de engenharia (Fase 0)**: Dashboard, Laudos, Obras, Clientes, Imóveis, Documentos e Configurações (marca/white-label), com tenant `empresa` desde já;
 - **cálculo automático** por fatores ou por regressão linear (OLS);
 - **busca de modelos** (combinações de variáveis × linear/semilog/log-log, ordenadas por R² ajustado) e **pressupostos estatísticos** (Shapiro-Wilk, Jarque-Bera, Breusch-Pagan, White, correlação/VIF, resíduos > 2σ, Cook, sinais esperados);
 - **gráficos automáticos no laudo** (qh por comparável, boxplot, observado × previsto, resíduos padronizados);
@@ -70,6 +71,9 @@ No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 | `logo.png` | Logo da engenheira (sidebar, hero, timbre e formulário do cliente). |
 | `indices.json` | Séries mensais do BCB (IPCA, IGP-M, INCC-DI, IGP-DI), CUB (Sinduscon-MG) e SINAPI (IBGE/MG) usados na atualização automática. |
 | `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png` | PWA: instalação no celular/desktop e cache offline do app (service worker). |
+| `core/plataforma.js` | Núcleo da plataforma: tenant, marca (white-label), dados de clientes/imóveis/obras/documentos com cache local + sincronização. |
+| `modules/plataforma.js` | Módulos Dashboard, Clientes, Imóveis, Obras, Documentos e Configurações. |
+| `supabase/plataforma.sql` | Script SQL para criar as tabelas `clientes`, `imoveis`, `obras`, `documentos` no Supabase (com RLS para autenticados). |
 | `scripts/atualizar-indices.mjs` | Busca os índices no BCB, o CUB no Sinduscon-MG e o SINAPI no IBGE e regrava `indices.json`. |
 | `.github/workflows/atualizar-indices.yml` | Executa o script semanalmente (segunda-feira) e commita `indices.json` se houver mudança. |
 | `server.js` | Servidor Node.js opcional (modo local/legado), com laudos, solicitações, comparáveis e usuários em `data/`. |
@@ -373,3 +377,34 @@ Substitua `logo.png` por outra imagem **quadrada**, de preferência com fundo tr
 ## 14. Aviso
 
 Ferramenta de apoio. O laudo deve ser elaborado, conferido e assinado por profissional habilitado (engenheiro civil/arquiteto com ART/RRT). Confirme sempre a edição vigente das normas e a responsabilidade técnica pelo resultado.
+
+---
+
+## 15. Plataforma de engenharia — Fase 0
+
+O sistema deixou de ser apenas um laudo e passou a ser uma **plataforma modular** (single-tenant da Kathleen hoje, com `empresa`/`tenant` e marca configurável para virar produto depois).
+
+### Módulos no menu
+- **Dashboard**: totais de laudos (rascunhos/finalizados), valor avaliado, obras ativas, cadastros, atalhos para os módulos, últimos laudos e obras recentes.
+- **Laudos** e **Formulário**: o módulo de laudo existente (NBR 14653) continua igual.
+- **Obras**: cadastro da obra (cliente, imóvel, tipo, status, valor contratado, datas, responsável, ART/RRT, endereço, observações). Próxima etapa: cronograma físico-financeiro, diário de obra (RDO offline com fotos GPS), medições e relatórios.
+- **Clientes**: CRUD de pessoas físicas/jurídicas (documento, contato, endereço, CEP automático).
+- **Imóveis**: CRUD com tipo, cliente vinculado, endereço (CEP automático), CIB (validação `AAAAAAA-D`), matrícula, áreas, coordenadas.
+- **Documentos**: registro de matrículas, IPTU, CIB, ART/RRT, contratos, projetos, certidões e escrituras vinculados a cliente/imóvel/obra.
+- **Solicitações** e **Usuários**: módulos de nuvem já existentes.
+- **Configurações**: marca do escritório (nome, subtítulo, logo, cores — aplicada no painel/login), status da conexão, exportar/importar backup dos cadastros da plataforma.
+
+### Onde os dados ficam
+- **Cache local** (localStorage `plat_*`) sempre atualizado — funciona offline e no modo “sem sincronizar”.
+- **Servidor local** (`server.js`): arquivos `data/clientes.json`, `imoveis.json`, `obras.json`, `documentos.json` via `/api/clientes`, `/api/imoveis`, `/api/obras`, `/api/documentos`.
+- **Supabase (nuvem)**: as mesmas rotas usam as tabelas `clientes`, `imoveis`, `obras`, `documentos`. Para criá-las, abra **Supabase → SQL Editor** e execute o conteúdo de `supabase/plataforma.sql` (cria tabelas, RLS para autenticados, grants e índices). Sem as tabelas, o modo nuvem continua funcionando com cache local e avisa “Sem sincronização”.
+- Cada registro leva `empresa: 'kathleen'` (tenant definido em `config.js`).
+
+### Marca (white-label)
+`config.js` ganhou `tenant` e `marca` (`nome`, `subtitulo`, `logo`, `corPrimaria`, `corDestaque`, `corFundo`). Em **Configurações** é possível sobrescrever a marca neste navegador (salva em `plat_config_v1`) e restaurar o padrão. O nome/subtítulo/logo do sidebar e da tela de login já usam essa configuração.
+
+### Testes da Fase 0
+- API local: 24 verificações (GET/PUT/DELETE de clientes, imóveis, obras e documentos, com e sem chave, e campo `empresa`) — todas passaram.
+- UI: cadastro de cliente, imóvel (vinculado ao cliente, CIB normalizado `QWE1234-5`, áreas), obra (cliente/imóvel vinculados, valor R$ 350.000, datas), documento; edição de obra; exclusão de documento; dashboard atualizado (1 obra ativa, 1 cliente, 1 imóvel).
+- Configurações: alteração do subtítulo da marca refletiu no sidebar e “Restaurar padrão” reverteu; exportação/importação de backup disponíveis.
+- Módulo de laudo existente segue acessível (Laudos, Formulário) sem regressões.

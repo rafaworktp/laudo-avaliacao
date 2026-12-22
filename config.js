@@ -1,4 +1,4 @@
-/* Configuração do sistema de laudo.
+/* Configuração da plataforma de engenharia (Laudos, Obras, Clientes, Imóveis, Documentos).
    Edite os campos abaixo e publique a pasta. Não coloque segredos aqui. */
 window.LAUDO_CONFIG = {
   empresa: 'Avaliações Imobiliárias',
@@ -7,6 +7,21 @@ window.LAUDO_CONFIG = {
   whatsapp: '',        // Ex.: 5535999999999 (DDI + DDD + número)
   apiUrl: '',          // Opcional: endpoint legado que recebe o JSON do cliente (POST)
   serverUrl: '',       // Opcional: URL pública do servidor Node, se usado no modo local
+
+  /* Identificador do escritório/empresa (tenant). Hoje é single-tenant (Kathleen).
+     No futuro, ao vender para outros escritórios, cada um usa o seu tenant. */
+  tenant: 'kathleen',
+
+  /* Marca (white-label): nome, subtítulo, logo e cores usados no painel, login e formulário.
+     Podem ser sobrescritos em Configurações (salvos neste navegador). */
+  marca: {
+    nome: 'Kathleen Goulart',
+    subtitulo: 'Engenharia de Avaliações',
+    logo: 'logo.png',
+    corPrimaria: '#141416',
+    corDestaque: '#C6A15B',
+    corFundo: '#F7F5F0'
+  },
 
   /* Nuvem (Supabase) — chave pública, protegida por RLS no banco.
      Não coloque a chave service_role neste arquivo. */
