@@ -37,6 +37,10 @@ Projeto `laudo-avaliacao` — conta Kathleen Goulart, região `sa-east-1` (São 
 | `obras_etapas`, `obras_rdo`, `obras_medicoes` | cronograma, diário de obra (RDO, fotos em JSONB) e medições (Fase 1). Criar executando `supabase/obras.sql` no SQL Editor. |
 | `obras_cef` | acompanhamento CEF (PCI + PLS) por obra: proposta, custos/incidências, cronograma e PLS em JSONB. Criar executando `supabase/cef.sql` no SQL Editor. |
 | `obras_orcamento`, `obras_aditivos`, `obras_lancamentos` | Obras Fase 2: itens do orçamento, aditivos/reajustes do contrato e lançamentos financeiros (despesas, receitas, pedidos). Criar executando `supabase/orcamento.sql` no SQL Editor. |
+| `vistorias` | Módulo Vistorias e Inspeções: checklist, patologias e fotos (JSONB). Criar executando `supabase/vistorias.sql`. |
+| `honorarios` | Financeiro do escritório: honorários, propostas, contratos e notas. Criar executando `supabase/escritorio.sql` (também adiciona `validade` em `documentos`). |
+| `pareceres` | Laudos — métodos avançados: evolutivo, rural (NBR 14653-3) e PTAM (dados em JSONB). Criar executando `supabase/pareceres.sql`. |
+| `obras_catalogo` | Catálogo de composições do orçamento (SINAPI, CUB, próprias). Criar executando `supabase/catalogo.sql`. |
 
 ### Funções RPC
 
@@ -156,6 +160,10 @@ docker run -d -p 8787:8787 -e ADMIN_PASSWORD=SUA_SENHA -e PUBLIC_URL=https://seu
 - [x] Fase 1 — Módulo Obras MVP: cronograma + curva S, RDO offline com fotos GPS, medições/boletim, relatórios PDF/Word e portal do cliente em HTML; `supabase/obras.sql` aplicado (`obras_etapas`, `obras_rdo`, `obras_medicoes`).
 - [x] Módulo CEF (Caixa) no acompanhamento de obras: PCI + PLS (20 serviços com faixas de incidência, BDI, cronograma CEF, PLS por parcela com fotos) e emissão em PDF/Word/Excel; `supabase/cef.sql` aplicado (`obras_cef`).
 - [x] Obras Fase 2 — Orçamento e Financeiro: planilha orçamentária com BDI e curva ABC, importação CSV/Excel, referências CUB/SINAPI, sincronização com cronograma e CEF, aditivos/reajustes, lançamentos financeiros e prestação de contas em PDF/Word/Excel; `supabase/orcamento.sql` aplicado (`obras_orcamento`, `obras_aditivos`, `obras_lancamentos`).
+- [x] Módulo Vistorias e Inspeções: checklist, patologias, fotos GPS e relatório PDF/Word/Excel; `supabase/vistorias.sql` aplicado (`vistorias`).
+- [x] Documentos/ART/RRT com validade e alertas + Financeiro do escritório (honorários, propostas, contratos, recibos e relação financeira); `supabase/escritorio.sql` aplicado (`honorarios`, coluna `validade` em `documentos`).
+- [x] Laudos — métodos avançados: evolutivo (CUB/SINAPI + Ross-Heideck), rural (NBR 14653-3) e PTAM; `supabase/pareceres.sql` aplicado (`pareceres`).
+- [x] Obras — catálogo de composições e integração medição → receita a receber; `supabase/catalogo.sql` aplicado (`obras_catalogo`) e colunas `origem`/`medicao_id` em `obras_lancamentos`.
 - [ ] Fazer o push das alterações de índices/CUB/SINAPI para ativar o workflow no GitHub.
 - [x] Supabase da Kathleen mantido ativo; projeto `Pdental` existente não foi alterado.
 - [x] Conta/repositório antigo do Bruno mantido intacto, sem exclusão (conforme solicitado).

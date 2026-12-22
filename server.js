@@ -312,9 +312,9 @@ async function handleApi(req, res, url) {
     return;
   }
 
-  // ---------- plataforma: clientes, imóveis, obras, documentos, etapas, rdo, medições, cef, orçamento, aditivos, lançamentos ----------
-  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json', etapas: 'etapas.json', rdo: 'rdo.json', medicoes: 'medicoes.json', cef: 'cef.json', orcamento: 'orcamento.json', aditivos: 'aditivos.json', lancamentos: 'lancamentos.json' };
-  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos)(?:\/([^/]+))?$/);
+  // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo ----------
+  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json', etapas: 'etapas.json', rdo: 'rdo.json', medicoes: 'medicoes.json', cef: 'cef.json', orcamento: 'orcamento.json', aditivos: 'aditivos.json', lancamentos: 'lancamentos.json', vistorias: 'vistorias.json', honorarios: 'honorarios.json', pareceres: 'pareceres.json', catalogo: 'catalogo.json' };
+  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo)(?:\/([^/]+))?$/);
   if (entMatch) {
     if (!requireAdmin(req, res)) return;
     const ent = entMatch[1];

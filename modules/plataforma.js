@@ -60,7 +60,7 @@
   })();
 
   // ---------- views ----------
-  const VIEWS = ['dashboard', 'clientes', 'imoveis', 'obras', 'documentos', 'config'];
+  const VIEWS = ['dashboard', 'clientes', 'imoveis', 'obras', 'documentos', 'config', 'vistorias', 'financeiro', 'metodos'];
   function garantirViews() {
     const box = document.querySelector('.views'); if (!box) return;
     VIEWS.forEach(v => {
@@ -136,20 +136,23 @@
     sec.innerHTML = '<div class="page-head"><div><span class="page-kicker">Visão geral</span><h1>Dashboard</h1><p>Laudos, obras e cadastros do escritório em um só lugar.</p></div><div class="page-actions"><button type="button" class="sec" data-go="clientes">Clientes</button><button type="button" class="sec" data-go="obras">Obras</button><button type="button" data-novo-laudo>+ Novo laudo</button></div></div><div id="dash-conteudo"><div class="panel"><div class="empty">Carregando painel…</div></div></div>';
     sec.querySelector('[data-novo-laudo]').onclick = novoLaudo;
     sec.querySelectorAll('[data-go]').forEach(b => b.onclick = () => setView(b.dataset.go));
-    const [cli, imv, obr, doc] = await Promise.all([P.listar('clientes'), P.listar('imoveis'), P.listar('obras'), P.listar('documentos')]);
+    const [cli, imv, obr, doc, vst, hon, par] = await Promise.all([P.listar('clientes'), P.listar('imoveis'), P.listar('obras'), P.listar('documentos'), P.listar('vistorias'), P.listar('honorarios'), P.listar('pareceres')]);
     const box = sec.querySelector('#dash-conteudo'); if (!box) return;
     const laudos = (CORE.getLaudos && CORE.getLaudos()) || {};
     const arr = Object.keys(laudos).map(id => Object.assign({ id }, laudos[id] || {}));
     const rasc = arr.filter(l => l.status !== 'final').length, fin = arr.length - rasc;
     const valorTotal = arr.reduce((s, l) => { const v = Number(String((l.dados || {}).res_num || '').replace(',', '.')); return s + (isFinite(v) ? v : 0); }, 0);
     const obrasAtivas = obr.lista.filter(o => !/conclu|encerrad|cancel/i.test(o.status || '')).length;
-    const erro = cli.erro || imv.erro || obr.erro || doc.erro;
+    const erro = cli.erro || imv.erro || obr.erro || doc.erro || vst.erro || hon.erro || par.erro;
     const modulos = [
       { view: 'laudos', nome: 'Laudos e Avaliações', desc: 'NBR 14653 · fatores, OLS, índices, CIB/Sinter', qtd: arr.length + ' laudo(s)' },
-      { view: 'obras', nome: 'Acompanhamento de Obras', desc: 'Cronograma físico-financeiro, RDO, medições e relatórios', qtd: obr.lista.length + ' obra(s)' },
+      { view: 'metodos', nome: 'Métodos avançados e pareceres', desc: 'Evolutivo, rural (NBR 14653-3) e PTAM', qtd: par.lista.length + ' parecer(es)' },
+      { view: 'obras', nome: 'Acompanhamento de Obras', desc: 'Cronograma, RDO, medições, CEF, orçamento e financeiro', qtd: obr.lista.length + ' obra(s)' },
+      { view: 'vistorias', nome: 'Vistorias e Inspeções', desc: 'Checklist, patologias, fotos GPS e relatório', qtd: vst.lista.length + ' vistoria(s)' },
       { view: 'clientes', nome: 'Clientes', desc: 'Pessoas físicas e jurídicas', qtd: cli.lista.length + ' cliente(s)' },
       { view: 'imoveis', nome: 'Imóveis', desc: 'Matrícula, CIB, áreas, endereço', qtd: imv.lista.length + ' imóvel(is)' },
-      { view: 'documentos', nome: 'Documentos', desc: 'Matrículas, IPTU, ART, contratos', qtd: doc.lista.length + ' documento(s)' },
+      { view: 'documentos', nome: 'Documentos e ART/RRT', desc: 'Matrículas, IPTU, ART, contratos, validade', qtd: doc.lista.length + ' documento(s)' },
+      { view: 'financeiro', nome: 'Financeiro do escritório', desc: 'Honorários, propostas, contratos e recibos', qtd: hon.lista.length + ' lançamento(s)' },
       { view: 'config', nome: 'Configurações', desc: 'Marca, backup e conexão', qtd: st.modo }
     ];
     const ultimos = arr.slice().sort((a, b) => String(b.atualizado || '').localeCompare(String(a.atualizado || ''))).slice(0, 5);
@@ -318,28 +321,39 @@
   }
 
   // ===================== DOCUMENTOS =====================
-  const TIPOS_DOC = ['Matrícula', 'IPTU', 'CIB', 'ART / RRT', 'Contrato', 'Projeto', 'Certidão', 'Escritura', 'Outro'];
+  const TIPOS_DOC = ['Matrícula', 'IPTU', 'CIB', 'ART / RRT', 'Contrato', 'Proposta', 'Projeto', 'Certidão', 'Escritura', 'Nota fiscal', 'Outro'];
+  const diasAte = d => { if (!d) return null; const m = String(d).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return null; const dt = new Date(+m[1], +m[2] - 1, +m[3], 12); const h = new Date(); h.setHours(12, 0, 0, 0); return Math.round((dt - h) / 86400000); };
+  function validadeBadge(d) {
+    const dias = diasAte(d.validade);
+    if (dias == null) return '<span class="row-sub">—</span>';
+    if (dias < 0) return '<span class="status-badge cancel">Vencido</span> <span class="row-sub">' + esc(dataBR(d.validade)) + '</span>';
+    if (dias <= 30) return '<span class="status-badge draft">Vence em ' + dias + ' d</span> <span class="row-sub">' + esc(dataBR(d.validade)) + '</span>';
+    return esc(dataBR(d.validade));
+  }
   async function renderDocumentos() {
     const sec = document.querySelector('.view[data-view="documentos"]'); if (!sec) return;
-    sec.innerHTML = '<div class="page-head"><div><span class="page-kicker">Cadastros</span><h1>Documentos</h1><p>Matrículas, IPTU, ART/RRT, contratos, projetos e certidões.</p></div><div class="page-actions"><button type="button" id="doc-novo">+ Novo documento</button></div></div><div id="doc-conteudo"><div class="panel"><div class="empty">Carregando documentos…</div></div></div>';
+    sec.innerHTML = '<div class="page-head"><div><span class="page-kicker">Cadastros</span><h1>Documentos e ART/RRT</h1><p>Matrículas, IPTU, ART/RRT, contratos, propostas, notas e certidões, com controle de validade.</p></div><div class="page-actions"><button type="button" id="doc-novo">+ Novo documento</button></div></div><div id="doc-conteudo"><div class="panel"><div class="empty">Carregando documentos…</div></div></div>';
     sec.querySelector('#doc-novo').onclick = () => abrirDocumento(null);
     const [res, cli, imv, obr] = await Promise.all([P.listar('documentos'), P.listar('clientes'), P.listar('imoveis'), P.listar('obras')]);
     const box = sec.querySelector('#doc-conteudo'); if (!box) return;
     const lista = res.lista.slice().sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
-    box.innerHTML = avisoConexao(res) + '<div class="panel"><div class="panel-toolbar"><div class="search">' + lupa + '<input id="doc-busca" type="text" placeholder="Buscar por nome, tipo, número…"></div><span class="panel-count" id="doc-count"></span></div><div id="doc-lista"></div></div>';
+    const venc = lista.filter(d => { const x = diasAte(d.validade); return x != null && x < 0; }).length;
+    const prox = lista.filter(d => { const x = diasAte(d.validade); return x != null && x >= 0 && x <= 30; }).length;
+    const alerta = (venc || prox) ? '<div class="plat-aviso"><b>Atenção à validade:</b> ' + [venc ? venc + ' documento(s) vencido(s)' : '', prox ? prox + ' vencendo em até 30 dias' : ''].filter(Boolean).join(' e ') + '.</div>' : '';
+    box.innerHTML = avisoConexao(res) + alerta + '<div class="panel"><div class="panel-toolbar"><div class="search">' + lupa + '<input id="doc-busca" type="text" placeholder="Buscar por nome, tipo, número…"></div><span class="panel-count" id="doc-count"></span></div><div id="doc-lista"></div></div>';
     const pintar = () => {
       const term = String((box.querySelector('#doc-busca') || {}).value || '').toLowerCase().trim();
       const filtrada = lista.filter(d => !term || [d.nome, d.tipo, d.numero, d.observacoes, nomeCliente(cli.lista, d.cliente_id), nomeImovel(imv.lista, d.imovel_id), nomeObra(obr.lista, d.obra_id)].join(' ').toLowerCase().includes(term));
       box.querySelector('#doc-count').textContent = filtrada.length + ' de ' + lista.length + ' documento(s)';
       const listEl = box.querySelector('#doc-lista');
       if (!filtrada.length) {
-        listEl.innerHTML = vazio(lista.length ? 'Nenhum documento encontrado' : 'Nenhum documento cadastrado ainda', lista.length ? 'Ajuste a busca.' : 'Registre matrículas, IPTU, ART/RRT, contratos e certidões vinculados a clientes, imóveis e obras.', lista.length ? '' : '<button type="button" data-novo>+ Novo documento</button>');
+        listEl.innerHTML = vazio(lista.length ? 'Nenhum documento encontrado' : 'Nenhum documento cadastrado ainda', lista.length ? 'Ajuste a busca.' : 'Registre matrículas, IPTU, ART/RRT, contratos, propostas e certidões vinculados a clientes, imóveis e obras.', lista.length ? '' : '<button type="button" data-novo>+ Novo documento</button>');
         const b = listEl.querySelector('[data-novo]'); if (b) b.onclick = () => abrirDocumento(null);
         return;
       }
-      listEl.innerHTML = '<div class="table-wrap"><table class="data-table"><thead><tr><th>Documento</th><th>Vinculado a</th><th>Data</th><th></th></tr></thead><tbody>' + filtrada.map(d => {
+      listEl.innerHTML = '<div class="table-wrap"><table class="data-table"><thead><tr><th>Documento</th><th>Vinculado a</th><th>Data</th><th>Validade</th><th></th></tr></thead><tbody>' + filtrada.map(d => {
         const vinculo = [nomeCliente(cli.lista, d.cliente_id), nomeImovel(imv.lista, d.imovel_id), nomeObra(obr.lista, d.obra_id)].filter(Boolean).join(' · ') || '—';
-        return '<tr><td><div class="row-title">' + esc(d.nome || '—') + '</div><div class="row-sub">' + esc([d.tipo, d.numero, d.observacoes].filter(Boolean).join(' · ') || '—') + '</div></td><td>' + esc(vinculo) + '</td><td>' + esc(dataBR(d.data)) + '</td><td><div class="row-actions"><button type="button" class="sec" data-edit="' + esc(d.id) + '">Editar</button><button type="button" class="btn-danger" data-del="' + esc(d.id) + '">Excluir</button></div></td></tr>';
+        return '<tr><td><div class="row-title">' + esc(d.nome || '—') + '</div><div class="row-sub">' + esc([d.tipo, d.numero, d.observacoes].filter(Boolean).join(' · ') || '—') + '</div></td><td>' + esc(vinculo) + '</td><td>' + esc(dataBR(d.data)) + '</td><td>' + validadeBadge(d) + '</td><td><div class="row-actions"><button type="button" class="sec" data-edit="' + esc(d.id) + '">Editar</button><button type="button" class="btn-danger" data-del="' + esc(d.id) + '">Excluir</button></div></td></tr>';
       }).join('') + '</tbody></table></div>';
       listEl.onclick = async e => {
         const b = e.target.closest('button'); if (!b) return;
@@ -355,10 +369,10 @@
     const [cli, imv, obr] = await Promise.all([P.listar('clientes'), P.listar('imoveis'), P.listar('obras')]);
     abrirModal({
       kicker: 'Documentos', titulo: d.id ? 'Editar documento' : 'Novo documento', salvar: d.id ? 'Salvar alterações' : 'Cadastrar documento',
-      corpo: sel('Tipo', 'f-tipo', d.tipo || 'Matrícula', TIPOS_DOC) + inp('Data do documento', 'f-data', d.data, { type: 'date' }) + inp('Nome / descrição *', 'f-nome', d.nome, null, 'full') + inp('Número', 'f-numero', d.numero) + inp('Observações', 'f-obs', d.observacoes) + sel('Cliente', 'f-cliente', d.cliente_id || '', opcoesDe(cli.lista, 'nome')) + sel('Imóvel', 'f-imovel', d.imovel_id || '', opcoesDe(imv.lista, 'apelido')) + sel('Obra', 'f-obra', d.obra_id || '', opcoesDe(obr.lista, 'nome'), 'full'),
+      corpo: sel('Tipo', 'f-tipo', d.tipo || 'Matrícula', TIPOS_DOC) + inp('Data do documento', 'f-data', d.data, { type: 'date' }) + inp('Validade (se houver)', 'f-validade', d.validade, { type: 'date' }) + inp('Nome / descrição *', 'f-nome', d.nome, null, 'full') + inp('Número', 'f-numero', d.numero) + inp('Observações', 'f-obs', d.observacoes) + sel('Cliente', 'f-cliente', d.cliente_id || '', opcoesDe(cli.lista, 'nome')) + sel('Imóvel', 'f-imovel', d.imovel_id || '', opcoesDe(imv.lista, 'apelido')) + sel('Obra', 'f-obra', d.obra_id || '', opcoesDe(obr.lista, 'nome'), 'full'),
       salvar: async m => {
         const nome = val(m, 'f-nome'); if (!nome) throw new Error('Informe o nome/descrição do documento.');
-        await salvarEnt('documentos', { id: d.id, tipo: val(m, 'f-tipo'), nome, numero: val(m, 'f-numero'), data: val(m, 'f-data') || null, cliente_id: val(m, 'f-cliente'), imovel_id: val(m, 'f-imovel'), obra_id: val(m, 'f-obra'), observacoes: val(m, 'f-obs') });
+        await salvarEnt('documentos', { id: d.id, tipo: val(m, 'f-tipo'), nome, numero: val(m, 'f-numero'), data: val(m, 'f-data') || null, validade: val(m, 'f-validade') || null, cliente_id: val(m, 'f-cliente'), imovel_id: val(m, 'f-imovel'), obra_id: val(m, 'f-obra'), observacoes: val(m, 'f-obs') });
         renderDocumentos();
       }
     });

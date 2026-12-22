@@ -438,6 +438,10 @@
     box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       if (!confirm('Excluir esta medição? O percentual executado das etapas será recalculado pela medição anterior.')) return;
       await P.excluir('medicoes', b.dataset.del);
+      try {
+        const lr = await P.listar('lancamentos');
+        for (const l of (lr.lista || []).filter(x => x.origem === 'medicao' && x.medicao_id === b.dataset.del && x.status !== 'Pago')) await P.excluir('lancamentos', l.id);
+      } catch (e) { /* ignora */ }
       const rest = medicoes.filter(x => x.id !== b.dataset.del).sort((a, c) => nnum(a.numero) - nnum(c.numero));
       for (const e of etapas) {
         let p = 0;
@@ -467,7 +471,16 @@
         if (!mudou) throw new Error('Informe um percentual diferente do anterior em pelo menos uma etapa.');
         for (let i = 0; i < etapas.length; i++) { const e = etapas[i], p = itens[i].pct; if (Math.abs(p - nnum(e.pct_executado)) > 1e-9) await P.salvar('etapas', Object.assign({}, e, { pct_executado: p })); }
         const r = await P.salvar('medicoes', { obra_id: obra.id, numero, data, itens, observacoes: val(m, 'f-obs') });
-        toast(r.sincronizado ? 'Medição registrada e sincronizada.' : 'Medição registrada neste navegador.');
+        const medido = calcMedicao({ itens }, etapas, obra).medido;
+        if (medido > 0) {
+          const medicaoId = (r.item && r.item.id) || '';
+          await P.salvar('lancamentos', {
+            obra_id: obra.id, tipo: 'Receita', categoria: 'Recebimento de medição', descricao: 'Recebimento da medição nº ' + numero,
+            data, valor: Math.round(medido * 100) / 100, status: 'Pendente', forma_pagamento: 'PIX', origem: 'medicao', medicao_id: medicaoId,
+            observacoes: 'Gerado automaticamente ao registrar a medição nº ' + numero + '.'
+          });
+        }
+        toast(r.sincronizado ? 'Medição registrada e sincronizada.' + (medido > 0 ? ' Receita a receber criada no Financeiro.' : '') : 'Medição registrada neste navegador.' + (medido > 0 ? ' Receita a receber criada no Financeiro.' : ''));
         renderObras();
       }
     });

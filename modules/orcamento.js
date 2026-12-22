@@ -289,6 +289,8 @@
       html += '<p class="ajuda" style="padding:10px 16px;margin:0">Vincule os itens às etapas no cadastro do item. Ao sincronizar, o valor e o peso (%) de cada etapa são atualizados; etapas sem itens vinculados mantêm o valor atual. Os custos do orçamento também podem alimentar a PCI/CEF na aba <b>CEF (Caixa)</b> → “Sugerir custos pelo orçamento”.</p></div>';
     }
 
+    html += '<div class="panel orcf-secao"><div class="panel-toolbar"><strong>Catálogo de composições</strong><span class="panel-count" id="orc-cat-count">carregando…</span><button type="button" id="orc-cat-novo" style="margin-left:10px">+ Nova composição</button><button type="button" class="sec" id="orc-cat-import" style="margin-left:6px">Importar CSV</button></div><div id="orc-cat-box"><div class="ajuda" style="padding:12px 16px;margin:0">Carregando catálogo…</div></div></div>';
+
     html += '<div class="panel orcf-secao"><div class="panel-toolbar"><strong>Referências CUB / SINAPI</strong><span class="panel-count">indices.json</span></div><div id="orc-ref-box"><div class="ajuda" style="padding:12px 16px;margin:0">Carregando referências…</div></div></div>';
 
     box.innerHTML = html;
@@ -313,6 +315,7 @@
     const wd = box.querySelector('#orc-word'); if (wd) wd.onclick = () => wordDoc('Orcamento-' + slug(ctx.obra.nome), orcamentoHtml(ctx));
     const xl = box.querySelector('#orc-xls'); if (xl) xl.onclick = () => excelDoc('Orcamento-' + slug(ctx.obra.nome), orcamentoXlsHtml(ctx));
     carregarRefs(box, ctx);
+    carregarCatalogo(box, ctx);
   }
   function valorEtapaLocal(e, obra) { const v = nnum(e.valor); if (v > 0) return v; const vt = nnum(obra && obra.valor_contratado); return vt > 0 ? nnum(e.peso) / 100 * vt : 0; }
 
@@ -508,6 +511,102 @@
     recarregar();
   }
 
+  // ---------- catálogo de composições (global do escritório) ----------
+  const FONTES_CAT = ['SINAPI', 'Própria', 'CUB', 'SBC', 'Outra'];
+  async function carregarCatalogo(box, ctx) {
+    const alvo = box.querySelector('#orc-cat-box'); if (!alvo) return;
+    let res;
+    try { res = await P.listar('catalogo'); } catch (e) { res = { lista: P.cache('catalogo') || [] }; }
+    if (!document.body.contains(alvo)) return;
+    const lista = (res.lista || []).slice().sort((a, b) => String(a.categoria || '').localeCompare(String(b.categoria || ''), 'pt-BR') || String(a.descricao || '').localeCompare(String(b.descricao || ''), 'pt-BR'));
+    const count = box.querySelector('#orc-cat-count'); if (count) count.textContent = lista.length + ' composição(ões)';
+    const pintar = () => {
+      const term = String((alvo.querySelector('#orc-cat-busca') || {}).value || '').toLowerCase().trim();
+      const filtrada = lista.filter(c => !term || [c.codigo, c.descricao, c.categoria, c.unidade, c.fonte, c.observacoes].join(' ').toLowerCase().includes(term));
+      const listEl = alvo.querySelector('#orc-cat-lista');
+      if (!filtrada.length) {
+        listEl.innerHTML = vazio(lista.length ? 'Nenhuma composição encontrada' : 'Catálogo vazio', lista.length ? 'Ajuste a busca.' : 'Cadastre composições próprias ou referências SINAPI/CUB para reutilizar rapidamente no orçamento das obras.', lista.length ? '' : '<button type="button" data-cat-novo>+ Nova composição</button>');
+        const b = listEl.querySelector('[data-cat-novo]'); if (b) b.onclick = () => abrirCatalogoModal(ctx, null);
+        return;
+      }
+      listEl.innerHTML = '<div class="table-wrap"><table class="data-table orcf-tabela"><thead><tr><th>Código</th><th>Descrição</th><th>Categoria</th><th>Un.</th><th style="text-align:right">Preço unit.</th><th>Fonte</th><th></th></tr></thead><tbody>' + filtrada.map(c => '<tr><td>' + esc(c.codigo || '—') + '</td><td><div class="row-title">' + esc(c.descricao || '—') + '</div>' + (c.observacoes ? '<div class="row-sub">' + esc(c.observacoes) + '</div>' : '') + '</td><td>' + esc(c.categoria || '—') + '</td><td>' + esc(c.unidade || '—') + '</td><td style="text-align:right">' + fmtBRL(nnum(c.preco_unitario)) + '</td><td>' + esc(c.fonte || '—') + '</td><td><div class="row-actions"><button type="button" data-cat-usar="' + esc(c.id) + '">Usar no orçamento</button><button type="button" class="sec" data-cat-edit="' + esc(c.id) + '">Editar</button><button type="button" class="btn-danger" data-cat-del="' + esc(c.id) + '">Excluir</button></div></td></tr>').join('') + '</tbody></table></div>';
+      listEl.onclick = async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.catUsar) {
+          const c = lista.find(x => x.id === b.dataset.catUsar); if (!c) return;
+          abrirItemModal(ctx, { descricao: c.descricao, categoria: CAT_NOMES.includes(c.categoria) ? c.categoria : 'Outros', unidade: c.unidade || 'un', preco_unitario: nnum(c.preco_unitario), codigo: c.codigo || '' });
+        }
+        if (b.dataset.catEdit) abrirCatalogoModal(ctx, lista.find(x => x.id === b.dataset.catEdit));
+        if (b.dataset.catDel) { if (!confirm('Excluir esta composição do catálogo?')) return; await P.excluir('catalogo', b.dataset.catDel); toast('Composição excluída.'); carregarCatalogo(box, ctx); }
+      };
+    };
+    alvo.innerHTML = '<div class="orcf-acoes" style="border-top:0"><div class="search" style="flex:1 1 260px;max-width:420px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="orc-cat-busca" type="text" placeholder="Buscar no catálogo por código, descrição, categoria…"></div></div><div id="orc-cat-lista"></div>';
+    alvo.querySelector('#orc-cat-busca').addEventListener('input', pintar);
+    pintar();
+    const btnNovo = box.querySelector('#orc-cat-novo'); if (btnNovo) btnNovo.onclick = () => abrirCatalogoModal(ctx, null);
+    const btnImp = box.querySelector('#orc-cat-import'); if (btnImp) btnImp.onclick = () => abrirImportarCatalogo(ctx);
+  }
+  function abrirCatalogoModal(ctx, c) {
+    c = c || {};
+    const unAtual = c.unidade || 'un';
+    const unidades = UNIDADES.includes(unAtual) ? UNIDADES : [unAtual].concat(UNIDADES);
+    const catAtual = CAT_NOMES.includes(c.categoria) ? c.categoria : 'Outros';
+    abrirModal({
+      kicker: 'Catálogo de composições', titulo: c.id ? 'Editar composição' : 'Nova composição', salvar: c.id ? 'Salvar alterações' : 'Adicionar ao catálogo',
+      corpo: inp('Descrição do serviço *', 'f-desc', c.descricao, null, 'full') +
+        sel('Categoria (grupo CEF)', 'f-cat', catAtual, CAT_NOMES) + sel('Fonte', 'f-fonte', c.fonte || 'Própria', FONTES_CAT) +
+        inp('Código / referência (SINAPI, SBC, própria…)', 'f-cod', c.codigo) + sel('Unidade', 'f-un', unAtual, unidades) +
+        inp('Preço unitário (R$) *', 'f-preco', c.preco_unitario != null ? c.preco_unitario : '', { type: 'number', extra: 'step="any" min="0"' }) +
+        ta('Observações', 'f-obs', c.observacoes, 'full'),
+      salvar: async m => {
+        const desc = val(m, 'f-desc'); if (!desc) throw new Error('Informe a descrição da composição.');
+        const preco = num(val(m, 'f-preco')); if (preco == null || preco < 0) throw new Error('Informe o preço unitário.');
+        const r = await P.salvar('catalogo', { id: c.id, codigo: val(m, 'f-cod'), descricao: desc, categoria: val(m, 'f-cat'), fonte: val(m, 'f-fonte'), unidade: val(m, 'f-un'), preco_unitario: preco, observacoes: val(m, 'f-obs') });
+        toast(r.sincronizado ? 'Composição salva e sincronizada.' : 'Composição salva neste navegador.');
+        const box = document.getElementById('obr-aba'); if (box && ctx) carregarCatalogo(box, ctx);
+      }
+    });
+  }
+  function parseCatalogo(texto) {
+    const linhas = String(texto || '').replace(/\r/g, '').split('\n').map(l => l.replace(/^\uFEFF/, '').trim()).filter(Boolean);
+    const out = { itens: [], ignoradas: 0 }; if (!linhas.length) return out;
+    const delim = linhas.some(l => l.includes('\t')) ? '\t' : (linhas.some(l => l.includes(';')) ? ';' : ',');
+    const rows = linhas.map(l => splitLinha(l, delim));
+    const hdr = rows[0].map(x => normTxt(x));
+    const acha = (arr) => hdr.findIndex(h => arr.includes(h));
+    const sinon = { codigo: ['codigo', 'cod', 'referencia'], descricao: ['descricao', 'desc', 'servico', 'item', 'composicao'], unidade: ['unidade', 'un', 'und'], preco: ['preco', 'preco unitario', 'valor', 'pu', 'valor unitario'], categoria: ['categoria', 'grupo', 'grupo cef'], fonte: ['fonte', 'banco', 'origem'] };
+    const mapa = {}; let ini = 0;
+    if (acha(sinon.descricao) >= 0 && acha(sinon.preco) >= 0) { Object.keys(sinon).forEach(k => { const i = acha(sinon[k]); if (i >= 0) mapa[k] = i; }); ini = 1; }
+    else { mapa.codigo = 0; mapa.descricao = 1; mapa.unidade = 2; mapa.preco = 3; mapa.categoria = 4; mapa.fonte = 5; }
+    for (let r = ini; r < rows.length; r++) {
+      const cols = rows[r]; const g = k => (mapa[k] != null && cols[mapa[k]] != null) ? String(cols[mapa[k]]).trim() : '';
+      const desc = g('descricao'); const preco = parseNumBR(g('preco'));
+      if (!desc || preco == null) { out.ignoradas++; continue; }
+      const catTxt = g('categoria'); const fonte = g('fonte');
+      out.itens.push({ codigo: g('codigo'), descricao: desc, unidade: g('unidade') || 'un', preco_unitario: r2(preco), categoria: catTxt ? categoriaDe(catTxt) : categoriaPorTexto(desc), fonte: FONTES_CAT.find(f => normTxt(f) === normTxt(fonte)) || (fonte || 'Própria') });
+    }
+    return out;
+  }
+  function abrirImportarCatalogo(ctx) {
+    const exemplo = 'Código;Descrição;Unidade;Preço;Categoria;Fonte\n93364;Fundação em estacas broca;m;85,00;Fundação;SINAPI\nPR-001;Alvenaria de bloco cerâmico;m²;72,50;Alvenaria / paredes;Própria';
+    abrirModal({
+      kicker: 'Catálogo de composições', titulo: 'Importar composições (CSV ou Excel)', salvar: 'Importar',
+      corpo: '<div class="full"><p class="ajuda" style="margin:0 0 6px">Cole as linhas copiadas do Excel ou o conteúdo de um CSV. Com cabeçalho, as colunas são identificadas pelo nome (Código, Descrição, Unidade, Preço, Categoria, Fonte). Sem cabeçalho, use a ordem: <b>Código; Descrição; Unidade; Preço; Categoria; Fonte</b>.</p><textarea id="imp-cat" rows="8" placeholder="' + esc(exemplo) + '" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:11px"></textarea><div id="imp-cat-prev" class="ajuda" style="margin-top:6px"></div></div>',
+      depois: m => {
+        const taEl = m.querySelector('#imp-cat'), prev = m.querySelector('#imp-cat-prev');
+        const at = () => { const p = parseCatalogo(taEl.value); prev.innerHTML = taEl.value.trim() ? '<b>' + p.itens.length + ' composição(ões) reconhecida(s)</b>' + (p.ignoradas ? ' · ' + p.ignoradas + ' linha(s) ignorada(s)' : '') : ''; };
+        taEl.addEventListener('input', at); at();
+      },
+      salvar: async m => {
+        const p = parseCatalogo(m.querySelector('#imp-cat').value);
+        if (!p.itens.length) throw new Error('Nenhuma composição reconhecida. Verifique as colunas e o separador (; ou tabulação).');
+        for (const it of p.itens) await P.salvar('catalogo', it);
+        toast(p.itens.length + ' composição(ões) importada(s).');
+        const box = document.getElementById('obr-aba'); if (box && ctx) carregarCatalogo(box, ctx);
+      }
+    });
+  }
+
   // ---------- referências CUB / SINAPI ----------
   async function carregarRefs(box, ctx) {
     const alvo = box.querySelector('#orc-ref-box'); if (!alvo) return;
@@ -601,7 +700,7 @@
     else htmlLct += '<div class="table-wrap"><table class="data-table orcf-tabela"><thead><tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Descrição</th><th>Etapa</th><th style="text-align:right">Valor</th><th>Status</th><th></th></tr></thead><tbody>' +
       filtrados.map(l => {
         const st = statusInfo(l);
-        const sub = [l.fornecedor, l.documento ? 'Doc. ' + l.documento : '', l.forma_pagamento, l.observacoes].filter(Boolean).join(' · ');
+        const sub = [l.fornecedor, l.documento ? 'Doc. ' + l.documento : '', l.forma_pagamento, l.origem === 'medicao' ? 'gerado pela medição' : '', l.observacoes].filter(Boolean).join(' · ');
         return '<tr><td>' + esc(dataBR(l.data)) + '</td><td>' + esc(l.tipo || '—') + '</td><td>' + esc(l.categoria || '—') + '</td><td><div class="row-title">' + esc(l.descricao || '—') + '</div>' + (sub ? '<div class="row-sub">' + esc(sub) + '</div>' : '') + '</td><td>' + esc(l.etapa_id ? nomeEtapa(l.etapa_id) : '—') + '</td><td style="text-align:right;color:' + (l.tipo === 'Receita' ? '#23543d' : 'inherit') + ';font-weight:600">' + (l.tipo === 'Receita' ? '+' : '−') + ' ' + fmtBRL(Math.abs(nnum(l.valor))) + '</td><td><span class="status-badge ' + st.cls + '">' + esc(st.t) + '</span></td><td><div class="row-actions"><button type="button" class="sec" data-lct-edit="' + esc(l.id) + '">Editar</button><button type="button" class="btn-danger" data-lct-del="' + esc(l.id) + '">Excluir</button></div></td></tr>';
       }).join('') + '</tbody></table></div>';
     htmlLct += '</div>';

@@ -9,7 +9,7 @@
   'use strict';
   const CFG = window.LAUDO_CONFIG || {};
   const CORE = window.PlataformaCore || {};
-  const ENTIDADES = ['clientes', 'imoveis', 'obras', 'documentos', 'etapas', 'rdo', 'medicoes', 'cef', 'orcamento', 'aditivos', 'lancamentos'];
+  const ENTIDADES = ['clientes', 'imoveis', 'obras', 'documentos', 'etapas', 'rdo', 'medicoes', 'cef', 'orcamento', 'aditivos', 'lancamentos', 'vistorias', 'honorarios', 'pareceres', 'catalogo'];
   const PREFIX = 'plat_';
 
   function lerLS(chave, fallback) {
@@ -77,7 +77,7 @@
     async salvar(ent, obj) {
       const agora = new Date().toISOString();
       const item = Object.assign({}, obj, { empresa: this.tenant, atualizado_em: agora });
-      if (!item.id) item.id = this.uid({ clientes: 'cli', imoveis: 'imv', obras: 'obr', documentos: 'doc', etapas: 'etp', rdo: 'rdo', medicoes: 'med', cef: 'cef', orcamento: 'orc', aditivos: 'adt', lancamentos: 'lct' }[ent] || 'reg');
+      if (!item.id) item.id = this.uid({ clientes: 'cli', imoveis: 'imv', obras: 'obr', documentos: 'doc', etapas: 'etp', rdo: 'rdo', medicoes: 'med', cef: 'cef', orcamento: 'orc', aditivos: 'adt', lancamentos: 'lct', vistorias: 'vst', honorarios: 'hon', pareceres: 'par', catalogo: 'cat' }[ent] || 'reg');
       if (!item.criado_em) item.criado_em = agora;
       delete item._synced;
       const local = this.cache(ent);

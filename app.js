@@ -981,14 +981,14 @@
         return { ok: true };
       }
 
-      // ---------- plataforma: clientes, imóveis, obras, documentos, etapas, rdo, medições, cef, orçamento, aditivos, lançamentos ----------
-      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos)(?:\/([^/]+))?$/);
+      // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo ----------
+      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo)(?:\/([^/]+))?$/);
       if (platMatch) {
         await this.auth();
         const ent = platMatch[1];
-        const table = { clientes: 'clientes', imoveis: 'imoveis', obras: 'obras', documentos: 'documentos', etapas: 'obras_etapas', rdo: 'obras_rdo', medicoes: 'obras_medicoes', cef: 'obras_cef', orcamento: 'obras_orcamento', aditivos: 'obras_aditivos', lancamentos: 'obras_lancamentos' }[ent];
+        const table = { clientes: 'clientes', imoveis: 'imoveis', obras: 'obras', documentos: 'documentos', etapas: 'obras_etapas', rdo: 'obras_rdo', medicoes: 'obras_medicoes', cef: 'obras_cef', orcamento: 'obras_orcamento', aditivos: 'obras_aditivos', lancamentos: 'obras_lancamentos', vistorias: 'vistorias', honorarios: 'honorarios', pareceres: 'pareceres', catalogo: 'obras_catalogo' }[ent];
         const id = platMatch[2] ? decodeURIComponent(platMatch[2]) : null;
-        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc', etapas: 'ordem.asc', rdo: 'data.desc', medicoes: 'numero.desc', cef: 'atualizado_em.desc', orcamento: 'ordem.asc', aditivos: 'numero.asc', lancamentos: 'data.desc' }[ent];
+        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc', etapas: 'ordem.asc', rdo: 'data.desc', medicoes: 'numero.desc', cef: 'atualizado_em.desc', orcamento: 'ordem.asc', aditivos: 'numero.asc', lancamentos: 'data.desc', vistorias: 'data.desc', honorarios: 'data_vencimento.asc', pareceres: 'atualizado_em.desc', catalogo: 'descricao.asc' }[ent];
         if (method === 'GET' && !id) {
           const rows = await this.raw('/rest/v1/' + table + '?select=*&order=' + ordem);
           return { ok: true, lista: rows || [], entidade: ent };
@@ -1907,6 +1907,9 @@
       clientes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg>',
       imoveis: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
       docs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v5h5"/><path d="M10 12h5M10 16h5"/></svg>',
+      vistorias: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M9 13l2 2 4-4"/></svg>',
+      fin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v.01M18 14v.01"/></svg>',
+      metodos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 2 4-5"/></svg>',
       config: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
       sol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
       users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><path d="M16 11a3 3 0 100-6"/><path d="M17 20c0-2 1-3 3-3.5"/></svg>'
@@ -1921,10 +1924,13 @@
         <optgroup label="Plataforma">
           <option value="view:dashboard">Dashboard</option>
           <option value="view:laudos">Laudos</option>
+          <option value="view:metodos">Avaliações (métodos e pareceres)</option>
           <option value="view:obras">Obras</option>
+          <option value="view:vistorias">Vistorias</option>
           <option value="view:clientes">Clientes</option>
           <option value="view:imoveis">Imóveis</option>
           <option value="view:documentos">Documentos</option>
+          <option value="view:financeiro">Financeiro</option>
         </optgroup>
         <optgroup label="Laudo">
           <option value="view:form">Formulário do laudo</option>
@@ -1942,10 +1948,13 @@
         <div class="nav-group">Plataforma</div>
         <a href="#" class="module-link" data-view="dashboard">${ico.dash}<span>Dashboard</span></a>
         <a href="#" class="module-link" data-view="laudos">${ico.laudos}<span>Laudos</span></a>
+        <a href="#" class="module-link" data-view="metodos">${ico.metodos}<span>Avaliações</span></a>
         <a href="#" class="module-link" data-view="obras">${ico.obras}<span>Obras</span></a>
+        <a href="#" class="module-link" data-view="vistorias">${ico.vistorias}<span>Vistorias</span></a>
         <a href="#" class="module-link" data-view="clientes">${ico.clientes}<span>Clientes</span></a>
         <a href="#" class="module-link" data-view="imoveis">${ico.imoveis}<span>Imóveis</span></a>
         <a href="#" class="module-link" data-view="documentos">${ico.docs}<span>Documentos</span></a>
+        <a href="#" class="module-link" data-view="financeiro">${ico.fin}<span>Financeiro</span></a>
         <div class="nav-group">Laudo</div>
         <a href="#" class="module-link active" data-view="form">${ico.form}<span>Formulário</span></a>
         <div class="nav-group nav-group-sections">Seções do laudo</div>
@@ -2070,6 +2079,18 @@
             <span class="panel-count" id="laudo-count"></span>
           </div>
           <div id="laudos-lista"></div>
+        </div>
+        <div class="panel" style="margin-top:12px">
+          <div class="panel-toolbar">
+            <strong>Métodos avançados e pareceres</strong>
+            <span class="panel-count">Evolutivo · Rural (NBR 14653-3) · PTAM</span>
+          </div>
+          <div style="padding:14px 16px;display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="sec" data-metodo="evolutivo">Método evolutivo</button>
+            <button type="button" class="sec" data-metodo="rural">Avaliação rural (NBR 14653-3)</button>
+            <button type="button" class="sec" data-metodo="ptam">PTAM</button>
+            <button type="button" class="sec" data-metodo="">Ver todos os pareceres</button>
+          </div>
         </div>
       </section>
 
@@ -3294,7 +3315,7 @@
     return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
-  const VIEW_TITLES = { dashboard: 'Dashboard', laudos: 'Laudos', obras: 'Obras', clientes: 'Clientes', imoveis: 'Imóveis', documentos: 'Documentos', form: 'Laudo de Avaliação', solicitacoes: 'Solicitações', usuarios: 'Usuários', config: 'Configurações' };
+  const VIEW_TITLES = { dashboard: 'Dashboard', laudos: 'Laudos', metodos: 'Avaliações — métodos e pareceres', obras: 'Obras', vistorias: 'Vistorias e Inspeções', clientes: 'Clientes', imoveis: 'Imóveis', documentos: 'Documentos', financeiro: 'Financeiro', form: 'Laudo de Avaliação', solicitacoes: 'Solicitações', usuarios: 'Usuários', config: 'Configurações' };
   function setView(name) {
     currentView = name;
     document.body.dataset.view = name;
@@ -3546,6 +3567,9 @@
       setTimeout(() => { const t = document.getElementById(id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100);
     }));
     document.getElementById('b-novo-laudo')?.addEventListener('click', () => { abrir(''); setView('form'); atualizaLista(); });
+    document.querySelectorAll('[data-metodo]').forEach(b => b.addEventListener('click', () => {
+      if (window.MetodosModulo) { window.MetodosModulo.novo(b.dataset.metodo || null); setView('metodos'); }
+    }));
     document.getElementById('b-laudos-sync')?.addEventListener('click', () => document.getElementById('b-sync')?.click());
     document.getElementById('laudo-busca')?.addEventListener('input', renderLaudos);
     document.getElementById('laudo-filtro')?.addEventListener('change', renderLaudos);

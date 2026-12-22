@@ -52,10 +52,15 @@ create table if not exists public.obras_lancamentos (
   forma_pagamento text,
   fornecedor text,
   documento text,
+  origem text,
+  medicao_id text,
   observacoes text,
   criado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now()
 );
+
+alter table public.obras_lancamentos add column if not exists origem text;
+alter table public.obras_lancamentos add column if not exists medicao_id text;
 
 alter table public.obras_orcamento enable row level security;
 alter table public.obras_aditivos enable row level security;

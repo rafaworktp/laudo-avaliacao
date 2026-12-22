@@ -4,7 +4,10 @@ Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo mé
 
 - **plataforma de engenharia (Fase 0)**: Dashboard, Laudos, Obras, Clientes, Imóveis, Documentos e Configurações (marca/white-label), com tenant `empresa` desde já;
 - **Módulo Obras (Fase 1)**: cronograma físico-financeiro com curva S, diário de obra (RDO) offline com fotos GPS, medições com boletim, relatório PDF/Word e portal do cliente em HTML; **acompanhamento CEF (Caixa)** no modelo **PCI + PLS** (20 serviços com faixas de incidência, BDI, cronograma de parcelas, PLS por parcela com fotos e emissão em PDF/Word/Excel);
-- **Módulo Obras (Fase 2 — Orçamento e Financeiro)**: planilha orçamentária com quantitativos, preços unitários, BDI e **curva ABC**; importação CSV/Excel; referências CUB/SINAPI; integração com o cronograma (sincronizar etapas) e com a CEF; **aditivos e reajustes** (valor/prazo); **lançamentos financeiros** (despesas, receitas, pedidos/compras) e **prestação de contas** em PDF/Word/Excel;
+- **Módulo Obras (Fase 2 — Orçamento e Financeiro)**: planilha orçamentária com quantitativos, preços unitários, BDI e **curva ABC**; importação CSV/Excel; referências CUB/SINAPI; **catálogo de composições**; integração com o cronograma (sincronizar etapas), com a CEF e com o financeiro (medição gera receita a receber); **aditivos e reajustes** (valor/prazo); **lançamentos financeiros** (despesas, receitas, pedidos/compras) e **prestação de contas** em PDF/Word/Excel;
+- **Módulo Vistorias e Inspeções**: vistoria de entrada/saída, inspeção periódica, segurança e cautelar de vizinhança; checklist por grupos, patologias com severidade e recomendação, fotos com GPS, conformidade e relatório em PDF/Word/Excel;
+- **Laudos — métodos avançados e pareceres**: **método evolutivo** (terreno + custo de reedição CUB/SINAPI com Ross-Heideck e fator de comercialização), **avaliação rural (NBR 14653-3)** (terras nuas por hectare, benfeitorias, máquinas e lavouras) e **PTAM** (comparáveis, valor unitário médio, faixa de valores e valor adotado), com emissão em PDF/Word/Excel;
+- **Documentos e ART/RRT + Financeiro do escritório**: controle de validade dos documentos (ART/RRT, certidões, contratos, propostas, notas) com alertas de vencimento; honorários/propostas/contratos com status, baixa de recebimento, **recibo** e relação financeira em PDF/Excel;
 - **cálculo automático** por fatores ou por regressão linear (OLS);
 - **busca de modelos** (combinações de variáveis × linear/semilog/log-log, ordenadas por R² ajustado) e **pressupostos estatísticos** (Shapiro-Wilk, Jarque-Bera, Breusch-Pagan, White, correlação/VIF, resíduos > 2σ, Cook, sinais esperados);
 - **gráficos automáticos no laudo** (qh por comparável, boxplot, observado × previsto, resíduos padronizados);
@@ -77,11 +80,15 @@ No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 | `modules/plataforma.js` | Módulos Dashboard, Clientes, Imóveis, Obras, Documentos e Configurações. |
 | `modules/obras.js` | Módulo Obras (Fase 1): cronograma/curva S, RDO offline com fotos GPS, medições, relatórios e portal do cliente. |
 | `modules/cef.js` | Módulo CEF (Caixa): PCI (Proposta de Construção Individual) + PLS (Planilha de Levantamento de Serviços), custos/incidências, cronograma CEF e emissão em PDF/Word/Excel. |
-| `modules/orcamento.js` | Obras Fase 2: orçamento (planilha, BDI, curva ABC, importação CSV/Excel, CUB/SINAPI), aditivos, lançamentos financeiros e prestação de contas. |
+| `modules/orcamento.js` | Obras Fase 2: orçamento (planilha, BDI, curva ABC, importação CSV/Excel, CUB/SINAPI), catálogo de composições, aditivos, lançamentos financeiros e prestação de contas. |
+| `modules/vistorias.js` | Módulo Vistorias e Inspeções: checklist, patologias, fotos com GPS e relatório técnico. |
+| `modules/escritorio.js` | Financeiro do escritório: honorários, propostas, contratos, notas, recibos e relação financeira. |
+| `modules/metodos.js` | Laudos — métodos avançados: evolutivo, rural (NBR 14653-3) e PTAM. |
 | `supabase/plataforma.sql` | Script SQL para criar as tabelas `clientes`, `imoveis`, `obras`, `documentos` no Supabase (com RLS para autenticados). |
 | `supabase/obras.sql` | Script SQL para criar as tabelas `obras_etapas`, `obras_rdo` e `obras_medicoes` no Supabase (com RLS). |
 | `supabase/cef.sql` | Script SQL para criar a tabela `obras_cef` (dados PCI/PLS por obra, JSONB, com RLS). |
 | `supabase/orcamento.sql` | Script SQL para criar as tabelas `obras_orcamento`, `obras_aditivos` e `obras_lancamentos` (Fase 2, com RLS). |
+| `supabase/vistorias.sql`, `supabase/escritorio.sql`, `supabase/pareceres.sql`, `supabase/catalogo.sql` | Tabelas `vistorias`, `honorarios` (+ coluna `validade` em documentos), `pareceres` e `obras_catalogo` (com RLS). |
 | `scripts/atualizar-indices.mjs` | Busca os índices no BCB, o CUB no Sinduscon-MG e o SINAPI no IBGE e regrava `indices.json`. |
 | `.github/workflows/atualizar-indices.yml` | Executa o script semanalmente (segunda-feira) e commita `indices.json` se houver mudança. |
 | `server.js` | Servidor Node.js opcional (modo local/legado), com laudos, solicitações, comparáveis e usuários em `data/`. |
@@ -493,3 +500,45 @@ As entidades usam os endpoints `/api/orcamento`, `/api/aditivos` e `/api/lancame
 - Importação sem cabeçalho (2 itens, R$ 4.700,00) e criação de etapas pelas categorias (Pintura 63,8% / Esquadrias 36,2%) conferidas; “Gerar pelas etapas” criou o item Acabamento vinculado à etapa.
 - Emissões: orçamento, prestação de contas e relatório de acompanhamento em PDF (impressão), Word e Excel gerados; filtros de lançamentos (2 receitas / 5 despesas) conferidos.
 - Supabase: `supabase/orcamento.sql` aplicado; CRUD autenticado OK em `obras_orcamento`, `obras_aditivos` e `obras_lancamentos` (201/200/204); anon bloqueado (401).
+
+---
+
+## 19. Módulos complementares (Vistorias, Financeiro, Métodos avançados e evoluções de Obras)
+
+### 19.1 Vistorias e Inspeções (`modules/vistorias.js`)
+- Menu **Vistorias**: lista com busca e cadastro (tipo, data, cliente, imóvel, obra, endereço, responsável, parecer).
+- **Checklist de inspeção** com 18 itens padrão em 7 grupos (estrutura, cobertura, instalações hidrossanitárias, elétricas, esquadrias/vedações, acabamentos, áreas externas), situação **OK / Atenção / Problema / N/A** e observação; permite adicionar/remover itens e “Marcar todos como OK”.
+- **Patologias** com local, severidade (baixa/média/alta/crítica), descrição e recomendação.
+- **Fotos** reduzidas com legenda, data/hora e GPS; conformidade calculada (OK ÷ itens avaliados).
+- **Relatório de vistoria** em PDF (impressão), Word (.doc) e Excel (.xls), com identificação, objetivo/escopo, checklist, patologias, fotos, parecer e assinaturas.
+- Entidade `vistorias` (`/api/vistorias`; tabela `vistorias` — `supabase/vistorias.sql`).
+
+### 19.2 Documentos e ART/RRT + Financeiro do escritório (`modules/escritorio.js`)
+- **Documentos**: novos tipos (ART/RRT, proposta, nota fiscal etc.), campo **validade**, coluna de validade com badges “Vencido”/“Vence em X d” e aviso no topo com a contagem de vencidos e a vencer em até 30 dias.
+- **Financeiro** (menu próprio): lançamentos de honorários, propostas, contratos, notas fiscais e outros, vinculados a cliente e obra, com valor, emissão, vencimento, status (pendente/recebido/vencido calculado/cancelado), forma de pagamento e data de pagamento.
+- Totais de **emitido, recebido, a receber e vencido**; ação **Receber** (baixa do título); filtro por status e busca.
+- **Recibo de honorários** (PDF/impressão, com valor por extenso) e **relação financeira** em PDF e Excel.
+- Entidade `honorarios` (`/api/honorarios`; tabela `honorarios` — `supabase/escritorio.sql`, que também adiciona `validade` em `documentos`).
+
+### 19.3 Laudos — métodos avançados e pareceres (`modules/metodos.js`)
+Acessível pelo menu **Avaliações** e pelo painel “Métodos avançados e pareceres” na tela **Laudos**.
+- **Método evolutivo**: Vt = área do terreno × valor unitário × fator de localização; Cb = área construída × custo unitário de reedição (botão “Usar CUB/SINAPI” lê o `indices.json`: CUB R-8/R-1/baixo e SINAPI com/sem desoneração); depreciação de Ross-Heideck (idade/vida útil/estado de conservação); V = (Vt + Cb × Kd) × fator de comercialização; graus de fundamentação e precisão; resultado e memória de cálculo.
+- **Avaliação rural (NBR 14653-3)**: terras nuas (área em ha × valor unitário R$/ha × fatores de localização/acesso, aptidão e topografia) + benfeitorias, máquinas/implementos e lavouras/pastagens; fator de comercialização; valor total e valor por hectare; graus NBR 14653-3.
+- **PTAM**: identificação e finalidade, pesquisa de mercado com comparáveis (descrição, área, valor total, R$/m² automático, fonte, data), média/min/máximo unitários, valor estimado, faixa de valores e valor adotado editável; considerações e conclusão.
+- Documentos salvos (entidade `pareceres`), reabertos para edição e emitidos em **PDF, Word (.doc) e Excel (.xls)**.
+- Endpoint `/api/pareceres`; tabela `pareceres` (`supabase/pareceres.sql`).
+
+### 19.4 Evoluções de Obras
+- **Catálogo de composições** (`/api/catalogo`; tabela `obras_catalogo` — `supabase/catalogo.sql`): painel dentro de **Orçamento → Catálogo de composições** com busca, cadastro (código, descrição, categoria CEF, fonte SINAPI/Própria/CUB/SBC, unidade, preço), importação CSV/Excel e ação **“Usar no orçamento”** (abre o item já preenchido).
+- **Medição → financeiro**: ao registrar uma medição com valor medido > 0, o sistema cria automaticamente uma **receita a receber** “Recebimento da medição nº X” no Financeiro da obra (categoria Recebimento de medição, origem “medição”); excluir a medição remove a receita vinculada se ainda não estiver paga. Colunas `origem` e `medicao_id` adicionadas em `obras_lancamentos`.
+- **Pendências ainda não implementadas** (opcionais do roadmap): portal do cliente online com link público e multiempresa/SaaS.
+
+### Testes dos módulos complementares
+- **Vistorias**: 18 itens padrão; “Marcar todos OK” + 1 item alterado para Problema → conformidade 94,4% (17 OK · 1 problema); patologia “Infiltração no forro” (severidade Alta) salva; relatório PDF com checklist, patologia e parecer “Aprovado com ressalvas”; Word/Excel gerados; lista exibiu 94,4% e parecer.
+- **Documentos**: aviso “1 documento(s) vencido(s) e 1 vencendo em até 30 dias” e badges conferidos.
+- **Financeiro**: honorários R$ 5.000 (vencido) + proposta R$ 3.000 (recebida) → emitido R$ 8.000, recebido R$ 3.000, a receber R$ 5.000, vencido R$ 5.000; após “Receber” → recebido R$ 8.000 (100%), a receber e vencido R$ 0; recibo de R$ 3.000,00 com extenso “( três mil reais )” e relação financeira conferidos; Excel gerado.
+- **Método evolutivo**: terreno 250 m² × R$ 350 = R$ 87.500; benfeitorias 150 m² × R$ 2.575,15 = R$ 386.272,50; idade 10/50 anos e estado 2 → Kd 14,2% → R$ 54.918,68; total R$ 142.418,68. Modal CUB/SINAPI com 5 referências (CUB R-8 R$ 2.575,15/m²).
+- **Rural**: 50 ha × R$ 20.000/ha = R$ 1.000.000 + benfeitorias R$ 50.000 = R$ 1.050.000,00 (R$ 17.500,00/ha em 60 ha); relatório com NBR 14653-3.
+- **PTAM**: comparáveis 120 m²/R$ 240.000 (R$ 2.000/m²) e 180 m²/R$ 378.000 (R$ 2.100/m²) → média R$ 2.050/m², estimado R$ 307.500,00, faixa R$ 300.000–315.000; valor adotado R$ 307.500,00; relatório e Word/Excel gerados.
+- **Obras**: medição com Fundação 100% (R$ 100.000,00) criou receita a receber de R$ 100.000,00 (“gerado pela medição”); exclusão da medição removeu a receita pendente; catálogo com composição SINAPI R$ 85,00/m → item de orçamento 100 m = R$ 8.500,00; importação de 2 composições por CSV conferida (3 no total).
+- **Supabase**: `vistorias`, `honorarios`, `pareceres`, `obras_catalogo` e novas colunas aplicadas; CRUD autenticado 201/200/204 e anon 401 conferidos.
