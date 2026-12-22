@@ -39,6 +39,7 @@ create table if not exists public.escritorio_servicos (
 );
 
 alter table public.honorarios add column if not exists proposta_id text;
+alter table public.obras_lancamentos add column if not exists compra_id text;
 
 alter table public.propostas enable row level security;
 alter table public.escritorio_servicos enable row level security;

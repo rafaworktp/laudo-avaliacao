@@ -216,10 +216,13 @@
     for (let it = 0; it < 200 && parcelas.length > 1 && parcelas[parcelas.length - 1].parcela < 5 - 1e-9; it++) {
       juntar(parcelas.length - 1);
     }
-    // 5) ajuste final de arredondamento (soma exata 100%, nenhuma parcela > 15%)
+    // 5) ajuste final de arredondamento (soma exata 100%, nenhuma parcela > 15% e última >= 5%)
     let dif = r2(100 - parcelas.reduce((s, p) => s + p.parcela, 0));
     if (Math.abs(dif) >= 0.01) {
-      for (let i = parcelas.length - 1; i >= 0 && Math.abs(dif) >= 0.01; i--) {
+      const ordemIdx = parcelas.map((p, i) => i);
+      if (dif < 0) ordemIdx.sort((a, b) => parcelas[b].parcela - parcelas[a].parcela); else ordemIdx.reverse();
+      for (const i of ordemIdx) {
+        if (Math.abs(dif) < 0.01) break;
         const pode = dif > 0 ? r2(15 - parcelas[i].parcela) : parcelas[i].parcela;
         const aplicar = r2(Math.sign(dif) * Math.min(Math.abs(dif), Math.max(0, pode)));
         if (aplicar !== 0) { parcelas[i].parcela = r2(parcelas[i].parcela + aplicar); dif = r2(dif - aplicar); }

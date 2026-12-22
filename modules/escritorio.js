@@ -48,7 +48,7 @@
   const dt = () => new Date().toLocaleDateString('pt-BR');
   const diasAte = d => { if (!d) return null; const m = String(d).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return null; const x = new Date(+m[1], +m[2] - 1, +m[3], 12); const h = new Date(); h.setHours(12, 0, 0, 0); return Math.round((x - h) / 86400000); };
   const addDays = (iso, dias) => { const d = iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + 'T12:00:00') : new Date(); d.setDate(d.getDate() + dias); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  const addMonths = (iso, meses) => { const d = iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + 'T12:00:00') : new Date(); d.setMonth(d.getMonth() + meses); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const addMonths = (iso, meses) => { const base = iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + 'T12:00:00') : new Date(); const dia = base.getDate(); const d = new Date(base.getFullYear(), base.getMonth() + meses, 1, 12); const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(dia, ultimo)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   function statusHon(h) {
     if (h.status === 'Pago') return { t: 'Recebido', cls: 'final' };
     if (h.status === 'Cancelado') return { t: 'Cancelado', cls: 'cancel' };

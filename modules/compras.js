@@ -264,7 +264,8 @@
       salvar: async m => {
         const qtd = num(val(m, 'f-qtd')); if (qtd == null || qtd <= 0) throw new Error('Informe a quantidade.');
         const tipo = val(m, 'f-tipo');
-        const novo = tipo === 'Saída' ? Math.max(0, r2(nnum(e.quantidade) - qtd)) : r2(nnum(e.quantidade) + qtd);
+        if (tipo === 'Saída' && qtd > nnum(e.quantidade) + 1e-9) throw new Error('Quantidade maior que o saldo em estoque (' + fmtNum(nnum(e.quantidade), 2) + ' ' + (e.unidade || '') + ').');
+        const novo = tipo === 'Saída' ? r2(nnum(e.quantidade) - qtd) : r2(nnum(e.quantidade) + qtd);
         const obs = [e.observacoes, tipo + ' de ' + fmtNum(qtd, 2) + ' ' + (e.unidade || '') + ' em ' + dataBR(hojeISO()) + (val(m, 'f-motivo') ? ' — ' + val(m, 'f-motivo') : '')].filter(Boolean).join(' · ').slice(0, 500);
         await P.salvar('estoque', Object.assign({}, e, { quantidade: novo, observacoes: obs }));
         toast('Movimentação registrada. Novo saldo: ' + fmtNum(novo, 2) + ' ' + (e.unidade || '') + '.');
