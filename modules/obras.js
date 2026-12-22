@@ -169,6 +169,47 @@
     s += '</svg>';
     return s;
   }
+  // Gantt simples: barras por etapa (início–fim), preenchimento = % executado, linha de hoje
+  function svgGantt(etapas) {
+    const arr = (etapas || []).filter(e => parseD(e.data_inicio) || parseD(e.data_fim));
+    if (!arr.length) return '';
+    const rows = arr.map(e => {
+      let a = parseD(e.data_inicio), b = parseD(e.data_fim);
+      if (!a && b) a = b; if (!b && a) b = a;
+      if (b < a) { const t = a; a = b; b = t; }
+      return { e, a, b, exec: Math.min(100, Math.max(0, nnum(e.pct_executado))) };
+    });
+    const t0 = Math.min(...rows.map(r => r.a.getTime())), t1raw = Math.max(...rows.map(r => r.b.getTime()));
+    const t1 = Math.max(t1raw, t0 + 86400000);
+    const W = 760, labelW = 150, mR = 14, mT = 26, rowH = 28, mB = 28;
+    const H = mT + rows.length * rowH + mB;
+    const x = t => labelW + (W - labelW - mR) * ((t - t0) / (t1 - t0));
+    const hoje = Date.now();
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" role="img" style="width:100%;height:auto">';
+    const d0 = new Date(t0); let cur = new Date(d0.getFullYear(), d0.getMonth(), 1), guard = 0;
+    while (cur.getTime() <= t1 && guard++ < 80) {
+      const next = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
+      const xa = Math.max(labelW, x(Math.max(cur.getTime(), t0))), xb = Math.min(W - mR, x(Math.min(next.getTime(), t1)));
+      if (xb > xa + 4) {
+        s += '<line x1="' + xa.toFixed(1) + '" y1="' + (mT - 6) + '" x2="' + xa.toFixed(1) + '" y2="' + (H - mB) + '" stroke="#eef1f5"/>';
+        s += '<text x="' + ((xa + xb) / 2).toFixed(1) + '" y="' + (mT - 12) + '" text-anchor="middle" font-size="9.5" fill="#475467">' + String(cur.getMonth() + 1).padStart(2, '0') + '/' + String(cur.getFullYear()).slice(2) + '</text>';
+      }
+      cur = next;
+    }
+    rows.forEach((r, i) => {
+      const y = mT + i * rowH, bh = 14, yy = y + (rowH - bh) / 2;
+      const xa = x(r.a.getTime()), xb = Math.max(xa + 3, x(r.b.getTime()));
+      const late = r.exec < 100 && r.b.getTime() < hoje;
+      s += '<text x="0" y="' + (y + rowH / 2 + 3.5).toFixed(1) + '" font-size="10.5" fill="#141416">' + esc(String(r.e.nome || 'Etapa').slice(0, 23)) + '</text>';
+      s += '<rect x="' + xa.toFixed(1) + '" y="' + yy.toFixed(1) + '" width="' + (xb - xa).toFixed(1) + '" height="' + bh + '" rx="4" fill="' + (late ? '#f3c6c6' : '#e8dfca') + '"/>';
+      if (r.exec > 0) s += '<rect x="' + xa.toFixed(1) + '" y="' + yy.toFixed(1) + '" width="' + Math.max(2, (xb - xa) * r.exec / 100).toFixed(1) + '" height="' + bh + '" rx="4" fill="' + (late ? '#9b2c2c' : '#A9853F') + '"/>';
+      s += '<title>' + esc(r.e.nome || '') + ': ' + fmtD(r.a) + ' a ' + fmtD(r.b) + ' · ' + fmtNum(r.exec, 1) + '% executado</title>';
+    });
+    if (hoje >= t0 && hoje <= t1) { const xh = x(hoje); s += '<line x1="' + xh.toFixed(1) + '" y1="' + (mT - 6) + '" x2="' + xh.toFixed(1) + '" y2="' + (H - mB) + '" stroke="#141416" stroke-width="1.5" stroke-dasharray="4 3"/><text x="' + (xh + 4).toFixed(1) + '" y="' + (H - mB + 12) + '" font-size="9" fill="#141416">hoje</text>'; }
+    s += '<text x="' + labelW + '" y="' + (H - 6) + '" font-size="9" fill="#475467">Barras: período previsto · preenchimento: % executado · vermelho: etapa atrasada</text>';
+    s += '</svg>';
+    return s;
+  }
   function calcMedicao(m, etapas, obra) {
     const itens = Array.isArray(m.itens) ? m.itens : [];
     let medido = 0, acumulado = 0;
@@ -192,13 +233,27 @@
     if (isFinite(f.lat) && isFinite(f.lon)) p.push(Number(f.lat).toFixed(6) + ', ' + Number(f.lon).toFixed(6) + (f.acc ? ' (±' + Math.round(f.acc) + ' m)' : ''));
     return p.join(' · ');
   };
-  function reduzirFoto(file) {
+  function reduzirFoto(file, meta) {
     return new Promise((ok, erro) => {
       const img = new Image(), url = URL.createObjectURL(file);
       img.onload = () => {
         const e = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
         c.width = Math.round(img.width * e); c.height = Math.round(img.height * e);
         const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        // carimbo com legenda, data/hora e GPS gravados na própria imagem
+        if (meta) {
+          const linhas = [];
+          if (meta.legenda) linhas.push(String(meta.legenda));
+          const quando = meta.data ? new Date(meta.data) : new Date();
+          if (isFinite(quando.getTime())) linhas.push(quando.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+          if (isFinite(meta.lat) && isFinite(meta.lon)) linhas.push(Number(meta.lat).toFixed(6) + ', ' + Number(meta.lon).toFixed(6) + (meta.acc ? ' (±' + Math.round(meta.acc) + ' m)' : ''));
+          if (linhas.length) {
+            const fs = Math.max(11, Math.round(c.width / 44)), pad = Math.round(fs * 0.55), lh = Math.round(fs * 1.35), hBar = linhas.length * lh + pad * 2;
+            x.fillStyle = 'rgba(15,15,17,0.62)'; x.fillRect(0, c.height - hBar, c.width, hBar);
+            x.fillStyle = '#fff'; x.font = '600 ' + fs + 'px Arial, Helvetica, sans-serif'; x.textBaseline = 'top';
+            linhas.forEach((t, i) => { x.fillText(t, pad, c.height - hBar + pad + i * lh, c.width - pad * 2); });
+          }
+        }
         URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.7));
       };
       img.onerror = erro; img.src = url;
@@ -247,7 +302,7 @@
         if (b.dataset.del) {
           const o = lista.find(x => x.id === b.dataset.del);
           if (!confirm('Excluir a obra ' + (o ? o.nome : '') + ' e seus registros (etapas, RDO, medições, CEF, orçamento e financeiro)?')) return;
-          for (const ent of ['etapas', 'rdo', 'medicoes', 'cef', 'orcamento', 'aditivos', 'lancamentos']) {
+          for (const ent of ['etapas', 'rdo', 'medicoes', 'cef', 'orcamento', 'aditivos', 'lancamentos', 'tarefas']) {
             const deps = (await P.listar(ent)).lista.filter(x => x.obra_id === b.dataset.del);
             for (const d of deps) await P.excluir(ent, d.id);
           }
@@ -280,7 +335,7 @@
   // ---------- detalhe da obra ----------
   async function renderObraDetalhe(sec) {
     sec.innerHTML = '<div class="page-head"><div><span class="page-kicker">Obras</span><h1>Carregando obra…</h1></div></div>';
-    const [obrasR, cli, imv, etapasR, rdoR, medR, orcR, adtR, lctR] = await Promise.all([P.listar('obras'), P.listar('clientes'), P.listar('imoveis'), P.listar('etapas'), P.listar('rdo'), P.listar('medicoes'), P.listar('orcamento'), P.listar('aditivos'), P.listar('lancamentos')]);
+    const [obrasR, cli, imv, etapasR, rdoR, medR, orcR, adtR, lctR, tarR] = await Promise.all([P.listar('obras'), P.listar('clientes'), P.listar('imoveis'), P.listar('etapas'), P.listar('rdo'), P.listar('medicoes'), P.listar('orcamento'), P.listar('aditivos'), P.listar('lancamentos'), P.listar('tarefas')]);
     const obra = obrasR.lista.find(o => o.id === obraAtual);
     if (!obra) { obraAtual = null; return renderObras(); }
     const ctx = {
@@ -292,7 +347,8 @@
       medicoes: medR.lista.filter(m => m.obra_id === obra.id).sort((a, b) => nnum(a.numero) - nnum(b.numero)),
       orcamento: orcR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => nnum(a.ordem) - nnum(b.ordem) || String(a.descricao || '').localeCompare(String(b.descricao || ''))),
       aditivos: adtR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => nnum(a.numero) - nnum(b.numero)),
-      lancamentos: lctR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))
+      lancamentos: lctR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))),
+      tarefas: tarR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(a.prazo || '9999-99-99').localeCompare(String(b.prazo || '9999-99-99')))
     };
     ctx.resumo = calcResumo(ctx.etapas, obra);
     ctx.contrato = calcContrato(obra, ctx.aditivos, ctx.resumo.baseValor);
@@ -310,7 +366,7 @@
         '<div class="stat"><div class="stat-label">Valor medido</div><div class="stat-value" style="font-size:19px">' + (res.valorMedido > 0 ? fmtBRL(res.valorMedido) : '—') + '</div><div class="stat-note">saldo: ' + (ctx.contrato.atualizado > 0 ? fmtBRL(res.saldo) : '—') + '</div></div>' +
         '<div class="stat"><div class="stat-label">Status / prazo</div><div class="stat-value" style="font-size:16px">' + esc(obra.status || 'Planejamento') + '</div><div class="stat-note">' + esc([obra.data_inicio ? dataBR(obra.data_inicio) : '', (ctx.contrato.prazoAtualizado || obra.data_fim) ? dataBR(ctx.contrato.prazoAtualizado || obra.data_fim) : '', ctx.contrato.aditivosDias ? (ctx.contrato.aditivosDias > 0 ? '+' : '') + ctx.contrato.aditivosDias + ' dia(s) de aditivo' : '', dias !== null ? (dias >= 0 ? dias + ' dia(s) restante(s)' : Math.abs(dias) + ' dia(s) em atraso') : ''].filter(Boolean).join(' → ') || '—') + '</div></div>' +
       '</div>' +
-      '<div class="obr-tabs" id="obr-tabs"><button type="button" data-aba="cronograma" class="' + (abaAtual === 'cronograma' ? 'ativa' : '') + '">Cronograma</button><button type="button" data-aba="orcamento" class="' + (abaAtual === 'orcamento' ? 'ativa' : '') + '">Orçamento' + (ctx.orcamento.length ? ' (' + ctx.orcamento.length + ')' : '') + '</button><button type="button" data-aba="rdo" class="' + (abaAtual === 'rdo' ? 'ativa' : '') + '">Diário de obra (' + ctx.rdos.length + ')</button><button type="button" data-aba="medicoes" class="' + (abaAtual === 'medicoes' ? 'ativa' : '') + '">Medições (' + ctx.medicoes.length + ')</button><button type="button" data-aba="financeiro" class="' + (abaAtual === 'financeiro' ? 'ativa' : '') + '">Financeiro</button><button type="button" data-aba="cef" class="' + (abaAtual === 'cef' ? 'ativa' : '') + '">CEF (Caixa)</button><button type="button" data-aba="relatorios" class="' + (abaAtual === 'relatorios' ? 'ativa' : '') + '">Relatórios</button></div>' +
+      '<div class="obr-tabs" id="obr-tabs"><button type="button" data-aba="cronograma" class="' + (abaAtual === 'cronograma' ? 'ativa' : '') + '">Cronograma</button><button type="button" data-aba="orcamento" class="' + (abaAtual === 'orcamento' ? 'ativa' : '') + '">Orçamento' + (ctx.orcamento.length ? ' (' + ctx.orcamento.length + ')' : '') + '</button><button type="button" data-aba="rdo" class="' + (abaAtual === 'rdo' ? 'ativa' : '') + '">Diário de obra (' + ctx.rdos.length + ')</button><button type="button" data-aba="medicoes" class="' + (abaAtual === 'medicoes' ? 'ativa' : '') + '">Medições (' + ctx.medicoes.length + ')</button><button type="button" data-aba="tarefas" class="' + (abaAtual === 'tarefas' ? 'ativa' : '') + '">Tarefas' + (ctx.tarefas.length ? ' (' + ctx.tarefas.length + ')' : '') + '</button><button type="button" data-aba="financeiro" class="' + (abaAtual === 'financeiro' ? 'ativa' : '') + '">Financeiro</button><button type="button" data-aba="cef" class="' + (abaAtual === 'cef' ? 'ativa' : '') + '">CEF (Caixa)</button><button type="button" data-aba="relatorios" class="' + (abaAtual === 'relatorios' ? 'ativa' : '') + '">Relatórios</button></div>' +
       '<div id="obr-aba"></div>';
     sec.querySelector('#obr-voltar').onclick = () => { obraAtual = null; renderObras(); };
     sec.querySelector('#obr-editar').onclick = () => abrirObraModal(obra);
@@ -323,6 +379,7 @@
     if (!box) return;
     if (abaAtual === 'rdo') return renderAbaRdo(box, ctx);
     if (abaAtual === 'medicoes') return renderAbaMedicoes(box, ctx);
+    if (abaAtual === 'tarefas') { if (window.TarefasModulo) return window.TarefasModulo.renderAba(box, ctx); return; }
     if (abaAtual === 'orcamento') { if (window.ObrasFin) return window.ObrasFin.renderOrcamento(box, ctx); return; }
     if (abaAtual === 'financeiro') { if (window.ObrasFin) return window.ObrasFin.renderFinanceiro(box, ctx); return; }
     if (abaAtual === 'cef') { if (window.CefModulo) return window.CefModulo.renderAba(box, ctx); return; }
@@ -347,6 +404,8 @@
     html += '</div>';
     const svg = svgCurvaS(curvaS(obra, etapas, ctx.medicoes));
     html += '<div class="panel" style="margin-top:12px"><div class="panel-toolbar"><strong>Curva S — previsto × realizado</strong><span class="panel-count">% físico acumulado</span></div><div style="padding:12px 16px">' + (svg ? '<figure class="grafico">' + svg + '<figcaption>Curva S da obra: previsto (tracejado dourado) × realizado (linha preta; pontos = medições).</figcaption></figure>' : vazio('Sem dados para a curva S', 'Cadastre datas nas etapas e/ou registre medições.')) + '</div></div>';
+    const gantt = svgGantt(etapas);
+    html += '<div class="panel" style="margin-top:12px"><div class="panel-toolbar"><strong>Gantt do cronograma</strong><span class="panel-count">' + etapas.length + ' etapa(s)</span></div><div style="padding:12px 16px">' + (gantt ? '<figure class="grafico">' + gantt + '<figcaption>Linha do tempo das etapas: barras = período previsto; preenchimento dourado = execução; vermelho = etapa atrasada; linha tracejada = hoje.</figcaption></figure>' : vazio('Sem datas para o Gantt', 'Cadastre início e fim nas etapas para gerar a linha do tempo.')) + '</div></div>';
     box.innerHTML = html;
     box.querySelectorAll('#etp-nova, #etp-nova2').forEach(b => b.onclick = () => abrirEtapaModal(ctx, null));
     box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => abrirEtapaModal(ctx, etapas.find(e => e.id === b.dataset.edit)));
@@ -397,7 +456,7 @@
     abrirModal({
       kicker: 'Diário de obra', titulo: r.id ? 'Editar RDO' : 'Novo RDO', salvar: r.id ? 'Salvar alterações' : 'Registrar RDO',
       corpo: inp('Data *', 'f-data', r.data || hojeISO(), { type: 'date' }) + sel('Clima', 'f-clima', r.clima || 'Bom', CLIMAS) + inp('Equipe (efetivo / função)', 'f-equipe', r.equipe) + inp('Equipamentos', 'f-equip', r.equipamentos) + ta('Atividades do dia *', 'f-ativ', r.atividades, 'full') + ta('Ocorrências / pendências', 'f-ocorr', r.ocorrencias, 'full') +
-        '<div class="full"><label>Fotos (data/hora e GPS automáticos)</label><input type="file" id="rdo-arq" accept="image/*" multiple style="padding:6px"><div id="rdo-fotos" class="rdo-fotos-edit"></div></div>',
+        '<div class="full"><label>Fotos (data/hora, GPS e legenda gravados na imagem)</label><input type="text" id="rdo-legenda" placeholder="Legenda das fotos (opcional) — ex.: concretagem da fundação" style="width:100%;margin-bottom:6px"><input type="file" id="rdo-arq" accept="image/*" multiple style="padding:6px"><div id="rdo-fotos" class="rdo-fotos-edit"></div></div>',
       depois: modal => {
         const arq = modal.querySelector('#rdo-arq'), boxF = modal.querySelector('#rdo-fotos');
         const pintar = () => { boxF.innerHTML = fotos.map((f, i) => '<div class="rdo-foto-edit"><img src="' + esc(f.src) + '" alt=""><span>' + esc(fotoMeta(f) || f.legenda || '') + '</span><button type="button" data-rm="' + i + '" class="btn-danger">×</button></div>').join(''); boxF.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { fotos.splice(+b.dataset.rm, 1); pintar(); }); };
@@ -405,8 +464,9 @@
         arq.addEventListener('change', async () => {
           if (!arq.files || !arq.files.length) return;
           const pos = await obterPosicao(); const agora = new Date().toISOString();
-          for (const f of arq.files) { try { const item = { src: await reduzirFoto(f), legenda: '', data: agora }; if (pos) { item.lat = pos.lat; item.lon = pos.lon; item.acc = pos.acc; } fotos.push(item); } catch (e) { /* ignora */ } }
-          arq.value = ''; pintar();
+          const legenda = ((modal.querySelector('#rdo-legenda') || {}).value || '').trim();
+          for (const f of arq.files) { try { const item = { legenda, data: agora }; if (pos) { item.lat = pos.lat; item.lon = pos.lon; item.acc = pos.acc; } item.src = await reduzirFoto(f, item); fotos.push(item); } catch (e) { /* ignora */ } }
+          arq.value = ''; const lg = modal.querySelector('#rdo-legenda'); if (lg) lg.value = ''; pintar();
         });
       },
       salvar: async modal => {
@@ -490,11 +550,12 @@
   function renderAbaRelatorios(box, ctx) {
     box.innerHTML = '<div class="plat-grid">' +
       '<div class="panel"><div class="panel-toolbar"><strong>Relatório de acompanhamento</strong></div><div style="padding:16px;display:flex;flex-direction:column;gap:10px"><p class="ajuda">Resumo da obra, cronograma, curva S, medições e diário de obra com fotos.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="rel-print">Imprimir / PDF</button><button type="button" class="sec" id="rel-word">Exportar Word (.doc)</button></div></div></div>' +
-      '<div class="panel"><div class="panel-toolbar"><strong>Portal do cliente</strong></div><div style="padding:16px;display:flex;flex-direction:column;gap:10px"><p class="ajuda">Gera um arquivo HTML independente (abre em qualquer navegador, sem internet) com andamento, cronograma, curva S, medições e fotos para enviar ao cliente.</p><button type="button" class="sec" id="rel-portal">Baixar portal do cliente (.html)</button></div></div>' +
+      '<div class="panel"><div class="panel-toolbar"><strong>Portal do cliente</strong></div><div style="padding:16px;display:flex;flex-direction:column;gap:10px"><p class="ajuda">Gere um link público (abre no celular do cliente, sem login) com andamento, cronograma, curva S, medições e fotos. Republicar atualiza o mesmo link. Você também pode baixar o arquivo HTML para enviar sem internet.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="rel-portal-link">Publicar portal online (link)</button><button type="button" class="sec" id="rel-portal">Baixar portal (.html)</button></div></div></div>' +
       '</div>';
     box.querySelector('#rel-print').onclick = () => imprimirObra(relatorioObraHtml(ctx));
     box.querySelector('#rel-word').onclick = () => exportarObraWord(ctx);
     box.querySelector('#rel-portal').onclick = () => baixarPortalCliente(ctx);
+    box.querySelector('#rel-portal-link').onclick = () => publicarPortalObra(ctx);
   }
   function resumoHtml(ctx) {
     const { obra, cliente, imovel, resumo: r } = ctx;
@@ -594,27 +655,33 @@
     '.op-fotos{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.op-foto{width:31%}.op-foto img{width:100%;height:130px;object-fit:cover;border-radius:6px}.op-foto .op-meta{margin-top:2px}' +
     'footer{text-align:center;color:#6f6b63;font-size:11px;margin-top:30px}' +
     '@media(max-width:700px){.resumo{grid-template-columns:1fr 1fr}.op-foto{width:47%}}';
+  async function montarPortal(ctx) {
+    const svg = svgCurvaS(curvaS(ctx.obra, ctx.etapas, ctx.medicoes), { w: 720, h: 300 });
+    let logo = '';
+    try { const r = await fetch((CORE.marca && CORE.marca.logo) || 'logo.png'); const b = await r.blob(); logo = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b); }); } catch (e) { /* sem logo */ }
+    const marca = (CORE.marca && CORE.marca.nome) || 'Engenharia', sub = (CORE.marca && CORE.marca.subtitulo) || '';
+    const r = ctx.resumo;
+    const info = [['Cliente', ctx.cliente && ctx.cliente.nome], ['Imóvel', ctx.imovel && (ctx.imovel.apelido || ctx.imovel.endereco)], ['Endereço', ctx.obra.endereco], ['Tipo', ctx.obra.tipo], ['Status', ctx.obra.status], ['Período', [ctx.obra.data_inicio ? dataBR(ctx.obra.data_inicio) : '', (ctx.contrato && ctx.contrato.prazoAtualizado) || ctx.obra.data_fim].filter(Boolean).join(' a ')], ['Responsável técnico', ctx.obra.responsavel]].filter(x => x[1]);
+    const inner = '<header class="pobra"><img src="' + logo + '" alt=""><div><b>' + esc(marca) + '</b><span>' + esc(sub) + '</span></div><em>Atualizado em ' + esc(new Date().toLocaleDateString('pt-BR')) + '</em></header>' +
+      '<main><p class="kicker">Acompanhamento de obra</p><h1>' + esc(ctx.obra.nome || '') + '</h1>' +
+      '<section class="resumo"><div class="big"><span>Execução física</span><b>' + fmtNum(r.pctFisico, 1) + '%</b><div class="bar"><i style="width:' + Math.min(100, r.pctFisico).toFixed(1) + '%"></i></div></div><div><span>Valor contratado</span><b>' + fmtBRL(r.contratoAtualizado || r.baseValor) + '</b></div><div><span>Valor medido</span><b>' + fmtBRL(r.valorMedido) + '</b></div><div><span>Saldo</span><b>' + fmtBRL(r.saldo) + '</b></div></section>' +
+      '<section><h2>Dados da obra</h2><table><tbody>' + info.map(([k, v]) => '<tr><th style="width:30%">' + esc(k) + '</th><td>' + esc(v) + '</td></tr>').join('') + '</tbody></table></section>' +
+      '<section><h2>Cronograma</h2>' + cronogramaHtml(ctx) + '</section>' +
+      (svg ? '<section><h2>Curva S — previsto × realizado</h2>' + svg + '</section>' : '') +
+      '<section><h2>Medições</h2>' + medicoesHtml(ctx) + '</section>' +
+      '<section><h2>Diário de obra</h2>' + rdosHtml(ctx, true) + '</section>' +
+      '<footer>Documento gerado automaticamente por ' + esc(marca) + '. Valores sujeitos à conferência do responsável técnico.</footer></main>';
+    const full = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Acompanhamento de Obra — ' + esc(ctx.obra.nome || '') + '</title><style>' + PORTAL_CSS + '</style></head><body>' + inner + '</body></html>';
+    return { inner, full, marca, sub };
+  }
   async function baixarPortalCliente(ctx) {
-    try {
-      const svg = svgCurvaS(curvaS(ctx.obra, ctx.etapas, ctx.medicoes), { w: 720, h: 300 });
-      let logo = '';
-      try { const r = await fetch((CORE.marca && CORE.marca.logo) || 'logo.png'); const b = await r.blob(); logo = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b); }); } catch (e) { /* sem logo */ }
-      const marca = (CORE.marca && CORE.marca.nome) || 'Engenharia', sub = (CORE.marca && CORE.marca.subtitulo) || '';
-      const r = ctx.resumo;
-      const info = [['Cliente', ctx.cliente && ctx.cliente.nome], ['Imóvel', ctx.imovel && (ctx.imovel.apelido || ctx.imovel.endereco)], ['Endereço', ctx.obra.endereco], ['Tipo', ctx.obra.tipo], ['Status', ctx.obra.status], ['Período', [ctx.obra.data_inicio ? dataBR(ctx.obra.data_inicio) : '', ctx.obra.data_fim ? dataBR(ctx.obra.data_fim) : ''].filter(Boolean).join(' a ')], ['Responsável técnico', ctx.obra.responsavel]].filter(x => x[1]);
-      const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Acompanhamento de Obra — ' + esc(ctx.obra.nome || '') + '</title><style>' + PORTAL_CSS + '</style></head><body>' +
-        '<header><img src="' + logo + '" alt=""><div><b>' + esc(marca) + '</b><span>' + esc(sub) + '</span></div><em>Atualizado em ' + esc(new Date().toLocaleDateString('pt-BR')) + '</em></header>' +
-        '<main><p class="kicker">Acompanhamento de obra</p><h1>' + esc(ctx.obra.nome || '') + '</h1>' +
-        '<section class="resumo"><div class="big"><span>Execução física</span><b>' + fmtNum(r.pctFisico, 1) + '%</b><div class="bar"><i style="width:' + Math.min(100, r.pctFisico).toFixed(1) + '%"></i></div></div><div><span>Valor contratado</span><b>' + fmtBRL(r.contratoAtualizado || r.baseValor) + '</b></div><div><span>Valor medido</span><b>' + fmtBRL(r.valorMedido) + '</b></div><div><span>Saldo</span><b>' + fmtBRL(r.saldo) + '</b></div></section>' +
-        '<section><h2>Dados da obra</h2><table><tbody>' + info.map(([k, v]) => '<tr><th style="width:30%">' + esc(k) + '</th><td>' + esc(v) + '</td></tr>').join('') + '</tbody></table></section>' +
-        '<section><h2>Cronograma</h2>' + cronogramaHtml(ctx) + '</section>' +
-        (svg ? '<section><h2>Curva S — previsto × realizado</h2>' + svg + '</section>' : '') +
-        '<section><h2>Medições</h2>' + medicoesHtml(ctx) + '</section>' +
-        '<section><h2>Diário de obra</h2>' + rdosHtml(ctx, true) + '</section>' +
-        '<footer>Documento gerado automaticamente por ' + esc(marca) + '. Valores sujeitos à conferência do responsável técnico.</footer></main></body></html>';
-      baixarArquivo('portal-obra-' + slug(ctx.obra.nome || 'obra') + '.html', html, 'text/html;charset=utf-8');
-      toast('Portal do cliente gerado (.html).');
-    } catch (e) { alert('Não foi possível gerar o portal: ' + e.message); }
+    try { const p = await montarPortal(ctx); baixarArquivo('portal-obra-' + slug(ctx.obra.nome || 'obra') + '.html', p.full, 'text/html;charset=utf-8'); toast('Portal do cliente gerado (.html).'); }
+    catch (e) { alert('Não foi possível gerar o portal: ' + e.message); }
+  }
+  async function publicarPortalObra(ctx) {
+    if (!window.PlataformaPortal) { alert('Módulo de portal indisponível.'); return; }
+    try { const p = await montarPortal(ctx); await window.PlataformaPortal.publicar({ tipo: 'obra', refId: ctx.obra.id, titulo: 'Acompanhamento — ' + (ctx.obra.nome || 'Obra'), html: p.inner }); }
+    catch (e) { alert('Não foi possível publicar: ' + e.message); }
   }
 
   // ---------- registro e boot ----------

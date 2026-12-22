@@ -152,7 +152,7 @@
     const d = draft;
     const numInp = (label, id, v, attrs, cls) => inp(label, id, v == null ? '' : v, Object.assign({ type: 'number', extra: 'step="any"' }, attrs || {}), cls);
 
-    let html = '<div class="page-head"><div><button type="button" class="sec" id="met-voltar" style="margin-bottom:8px">← Avaliações</button><span class="page-kicker">Laudos — métodos avançados</span><h1>' + esc(info.nome) + '</h1><p>' + esc(info.desc) + '</p></div><div class="page-actions"><button type="button" class="sec" id="met-word">Word (.doc)</button><button type="button" class="sec" id="met-xls">Excel (.xls)</button><button type="button" class="sec" id="met-print">Imprimir / PDF</button><button type="button" id="met-salvar">Salvar</button></div></div>';
+    let html = '<div class="page-head"><div><button type="button" class="sec" id="met-voltar" style="margin-bottom:8px">← Avaliações</button><span class="page-kicker">Laudos — métodos avançados</span><h1>' + esc(info.nome) + '</h1><p>' + esc(info.desc) + '</p></div><div class="page-actions"><button type="button" class="sec" id="met-share">Compartilhar link</button><button type="button" class="sec" id="met-word">Word (.doc)</button><button type="button" class="sec" id="met-xls">Excel (.xls)</button><button type="button" class="sec" id="met-print">Imprimir / PDF</button><button type="button" id="met-salvar">Salvar</button></div></div>';
     html += '<div id="met-form">';
 
     // identificação
@@ -241,6 +241,12 @@
     sec.querySelector('#met-print').onclick = () => imprimir(emitir());
     sec.querySelector('#met-word').onclick = () => wordDoc('Parecer-' + slug(draft.tipo + '-' + (draft.titulo || '')), emitir());
     sec.querySelector('#met-xls').onclick = () => excelDoc('Parecer-' + slug(draft.tipo + '-' + (draft.titulo || '')), parecerXlsHtml(draft, cli.lista, imv.lista));
+    sec.querySelector('#met-share').onclick = () => {
+      if (!window.PlataformaPortal) { alert('Módulo de portal indisponível.'); return; }
+      if (!draft.id) { alert('Salve o parecer antes de gerar o link público.'); return; }
+      const html = emitir();
+      window.PlataformaPortal.publicar({ tipo: 'documento', refId: draft.id, titulo: draft.titulo || info.nome, html });
+    };
     const form = sec.querySelector('#met-form');
     form.addEventListener('input', () => atualizarCalculo(sec));
     form.addEventListener('change', () => atualizarCalculo(sec));

@@ -312,9 +312,35 @@ async function handleApi(req, res, url) {
     return;
   }
 
-  // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo ----------
-  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json', etapas: 'etapas.json', rdo: 'rdo.json', medicoes: 'medicoes.json', cef: 'cef.json', orcamento: 'orcamento.json', aditivos: 'aditivos.json', lancamentos: 'lancamentos.json', vistorias: 'vistorias.json', honorarios: 'honorarios.json', pareceres: 'pareceres.json', catalogo: 'catalogo.json' };
-  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo)(?:\/([^/]+))?$/);
+  // ---------- portal público (links de acompanhamento e documentos) ----------
+  if (p === '/api/portal-publico' && req.method === 'GET') {
+    const token = safeId(url.searchParams.get('token') || '');
+    if (!token) { json(res, 400, { ok: false, erro: 'token obrigatório' }); return; }
+    const arr = readJson(path.join(DATA, 'portal.json'), []);
+    const item = (Array.isArray(arr) ? arr : []).find(x => String(x.token) === token);
+    if (!item) { json(res, 404, { ok: false, erro: 'link não encontrado ou expirado' }); return; }
+    json(res, 200, { ok: true, item });
+    return;
+  }
+  if (p === '/api/portal' && (req.method === 'POST' || req.method === 'PUT')) {
+    if (!requireAdmin(req, res)) return;
+    const b = await readBody(req);
+    const token = safeId(b.token || '');
+    if (!token) { json(res, 400, { ok: false, erro: 'token obrigatório' }); return; }
+    const arr = readJson(path.join(DATA, 'portal.json'), []); const lista = Array.isArray(arr) ? arr : [];
+    const agora = new Date().toISOString();
+    const idx = lista.findIndex(x => String(x.token) === token);
+    const item = Object.assign({}, idx >= 0 ? lista[idx] : {}, b, { token, criado_em: (idx >= 0 && lista[idx].criado_em) || b.criado_em || agora, atualizado_em: agora });
+    delete item._synced;
+    if (idx >= 0) lista[idx] = item; else lista.push(item);
+    writeJson(path.join(DATA, 'portal.json'), lista);
+    json(res, 200, { ok: true, item });
+    return;
+  }
+
+  // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo, tarefas, propostas, serviços ----------
+  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json', etapas: 'etapas.json', rdo: 'rdo.json', medicoes: 'medicoes.json', cef: 'cef.json', orcamento: 'orcamento.json', aditivos: 'aditivos.json', lancamentos: 'lancamentos.json', vistorias: 'vistorias.json', honorarios: 'honorarios.json', pareceres: 'pareceres.json', catalogo: 'catalogo.json', tarefas: 'tarefas.json', propostas: 'propostas.json', servicos: 'servicos.json' };
+  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo|tarefas|propostas|servicos)(?:\/([^/]+))?$/);
   if (entMatch) {
     if (!requireAdmin(req, res)) return;
     const ent = entMatch[1];

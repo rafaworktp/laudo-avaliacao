@@ -7,7 +7,8 @@ Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo mé
 - **Módulo Obras (Fase 2 — Orçamento e Financeiro)**: planilha orçamentária com quantitativos, preços unitários, BDI e **curva ABC**; importação CSV/Excel; referências CUB/SINAPI; **catálogo de composições**; integração com o cronograma (sincronizar etapas), com a CEF e com o financeiro (medição gera receita a receber); **aditivos e reajustes** (valor/prazo); **lançamentos financeiros** (despesas, receitas, pedidos/compras) e **prestação de contas** em PDF/Word/Excel;
 - **Módulo Vistorias e Inspeções**: vistoria de entrada/saída, inspeção periódica, segurança e cautelar de vizinhança; checklist por grupos, patologias com severidade e recomendação, fotos com GPS, conformidade e relatório em PDF/Word/Excel;
 - **Laudos — métodos avançados e pareceres**: **método evolutivo** (terreno + custo de reedição CUB/SINAPI com Ross-Heideck e fator de comercialização), **avaliação rural (NBR 14653-3)** (terras nuas por hectare, benfeitorias, máquinas e lavouras) e **PTAM** (comparáveis, valor unitário médio, faixa de valores e valor adotado), com emissão em PDF/Word/Excel;
-- **Documentos e ART/RRT + Financeiro do escritório**: controle de validade dos documentos (ART/RRT, certidões, contratos, propostas, notas) com alertas de vencimento; honorários/propostas/contratos com status, baixa de recebimento, **recibo** e relação financeira em PDF/Excel;
+- **Documentos e ART/RRT + Financeiro do escritório**: controle de validade dos documentos (ART/RRT, certidões, contratos, propostas, notas) com alertas de vencimento; honorários/propostas/contratos com status, baixa de recebimento, **recibo** e relação financeira em PDF/Excel; **propostas comerciais** com catálogo de serviços, itens e parcelas por etapa, aprovadas e convertidas em obra + recebíveis;
+- **Lote 2**: **Vistorias NBR 16747** (anomalia/falha, origem, matriz GUT, prioridade 1/2/3, modelos de checklist, foto vinculada ao item e pendências), **portal do cliente online** (link público de obra, parecer, vistoria e proposta), **Gantt** e **tarefas/punch list** nas obras, e **fotos com carimbo** de legenda/data/GPS gravado na imagem;
 - **cálculo automático** por fatores ou por regressão linear (OLS);
 - **busca de modelos** (combinações de variáveis × linear/semilog/log-log, ordenadas por R² ajustado) e **pressupostos estatísticos** (Shapiro-Wilk, Jarque-Bera, Breusch-Pagan, White, correlação/VIF, resíduos > 2σ, Cook, sinais esperados);
 - **gráficos automáticos no laudo** (qh por comparável, boxplot, observado × previsto, resíduos padronizados);
@@ -81,14 +82,17 @@ No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 | `modules/obras.js` | Módulo Obras (Fase 1): cronograma/curva S, RDO offline com fotos GPS, medições, relatórios e portal do cliente. |
 | `modules/cef.js` | Módulo CEF (Caixa): PCI (Proposta de Construção Individual) + PLS (Planilha de Levantamento de Serviços), custos/incidências, cronograma CEF e emissão em PDF/Word/Excel. |
 | `modules/orcamento.js` | Obras Fase 2: orçamento (planilha, BDI, curva ABC, importação CSV/Excel, CUB/SINAPI), catálogo de composições, aditivos, lançamentos financeiros e prestação de contas. |
-| `modules/vistorias.js` | Módulo Vistorias e Inspeções: checklist, patologias, fotos com GPS e relatório técnico. |
-| `modules/escritorio.js` | Financeiro do escritório: honorários, propostas, contratos, notas, recibos e relação financeira. |
-| `modules/metodos.js` | Laudos — métodos avançados: evolutivo, rural (NBR 14653-3) e PTAM. |
+| `modules/vistorias.js` | Módulo Vistorias e Inspeções: checklist (3 modelos), NBR 16747 (anomalia/falha, origem, GUT, prioridade), patologias, fotos GPS com carimbo e vínculo ao item, pendências e relatório técnico. |
+| `modules/escritorio.js` | Financeiro do escritório: lançamentos/honorários, propostas comerciais (itens, parcelas, conversão em obra + recebíveis), catálogo de serviços, recibos e relação financeira. |
+| `modules/tarefas.js` | Tarefas e pendências (punch list) compartilhadas entre Obras e Vistorias. |
+| `modules/portal.js` + `portal.html` | Portal do cliente online: publica obra/documentos por link público (token) com leitura via servidor local ou Supabase RPC. |
+| `modules/metodos.js` | Laudos — métodos avançados: evolutivo, rural (NBR 14653-3) e PTAM (com link público). |
 | `supabase/plataforma.sql` | Script SQL para criar as tabelas `clientes`, `imoveis`, `obras`, `documentos` no Supabase (com RLS para autenticados). |
 | `supabase/obras.sql` | Script SQL para criar as tabelas `obras_etapas`, `obras_rdo` e `obras_medicoes` no Supabase (com RLS). |
 | `supabase/cef.sql` | Script SQL para criar a tabela `obras_cef` (dados PCI/PLS por obra, JSONB, com RLS). |
 | `supabase/orcamento.sql` | Script SQL para criar as tabelas `obras_orcamento`, `obras_aditivos` e `obras_lancamentos` (Fase 2, com RLS). |
-| `supabase/vistorias.sql`, `supabase/escritorio.sql`, `supabase/pareceres.sql`, `supabase/catalogo.sql` | Tabelas `vistorias`, `honorarios` (+ coluna `validade` em documentos), `pareceres` e `obras_catalogo` (com RLS). |
+| `supabase/vistorias.sql`, `supabase/escritorio.sql`, `supabase/pareceres.sql`, `supabase/catalogo.sql` | Tabelas `vistorias` (com campos NBR 16747), `honorarios` (+ coluna `validade` em documentos), `pareceres` e `obras_catalogo` (com RLS). |
+| `supabase/tarefas.sql`, `supabase/propostas.sql`, `supabase/portal.sql` | Tabelas `obras_tarefas`, `propostas` + `escritorio_servicos` (+ `proposta_id` em honorarios) e `portal_links` + RPC pública `obter_portal(token)`. |
 | `scripts/atualizar-indices.mjs` | Busca os índices no BCB, o CUB no Sinduscon-MG e o SINAPI no IBGE e regrava `indices.json`. |
 | `.github/workflows/atualizar-indices.yml` | Executa o script semanalmente (segunda-feira) e commita `indices.json` se houver mudança. |
 | `server.js` | Servidor Node.js opcional (modo local/legado), com laudos, solicitações, comparáveis e usuários em `data/`. |
@@ -542,3 +546,40 @@ Acessível pelo menu **Avaliações** e pelo painel “Métodos avançados e par
 - **PTAM**: comparáveis 120 m²/R$ 240.000 (R$ 2.000/m²) e 180 m²/R$ 378.000 (R$ 2.100/m²) → média R$ 2.050/m², estimado R$ 307.500,00, faixa R$ 300.000–315.000; valor adotado R$ 307.500,00; relatório e Word/Excel gerados.
 - **Obras**: medição com Fundação 100% (R$ 100.000,00) criou receita a receber de R$ 100.000,00 (“gerado pela medição”); exclusão da medição removeu a receita pendente; catálogo com composição SINAPI R$ 85,00/m → item de orçamento 100 m = R$ 8.500,00; importação de 2 composições por CSV conferida (3 no total).
 - **Supabase**: `vistorias`, `honorarios`, `pareceres`, `obras_catalogo` e novas colunas aplicadas; CRUD autenticado 201/200/204 e anon 401 conferidos.
+
+---
+
+## 20. Lote 2 — Vistorias NBR 16747, Propostas → Contrato, Portal Online, Tarefas/Gantt e Fotos com Carimbo
+
+### 20.1 Vistorias — NBR 16747
+- **Modelos de checklist** na criação: Vistoria de imóvel (18 itens), Inspeção predial NBR 16747 (20 itens, incluindo documentação/manutenção e sistemas) e Fiscalização de obra (16 itens). Ao escolher o modelo predial, tipo e norma são ajustados automaticamente.
+- **Dados da inspeção**: norma/finalidade, nível de inspeção (1/2/3), anamnese, documentação solicitada × disponibilizada e avaliação da manutenção e uso (NBR 5674).
+- **Patologias/irregularidades**: classificação **Anomalia/Falha**, origem (**endógena, exógena, natural, funcional, uso/operação/manutenção**), severidade, **matriz GUT** (G×U×T, 1–125, com cálculo ao vivo), **patamar de prioridade 1/2/3** e recomendação. Botão “Patologia” em cada item do checklist abre o registro já preenchido e vinculado ao item.
+- **Fotos**: legenda, data/hora e GPS **gravados na própria imagem** (carimbo) e **vínculo a um item do checklist** (contador de fotos no item e no relatório).
+- **Pendências**: painel de tarefas da vistoria (punch list) e botão “→ Tarefa” em cada patologia (prioridade derivada da severidade; a tarefa aparece também na aba Tarefas da obra quando houver obra vinculada).
+- **Relatório**: identificação, objetivo/escopo, anamnese/documentação, checklist, patologias com classificação/origem/GUT/prioridade, **lista de prioridades**, avaliação da manutenção, fotos (com item), parecer e assinaturas — PDF, Word e Excel. Botão **Compartilhar link** gera página pública.
+
+### 20.2 Propostas comerciais → contrato/obra → recebíveis
+- No **Financeiro**, novas abas: **Lançamentos** | **Propostas e contratos** | **Catálogo de serviços**.
+- **Catálogo de serviços**: CRUD (nome, categoria, unidade, preço unitário, descrição).
+- **Proposta**: identificação (título, número, cliente, obra, data, validade, status), escopo, itens (manuais ou adicionados do catálogo, com quantidade, preço unitário e total automático), **parcelas** (manuais ou “Gerar parcelas iguais” com nº de parcelas e 1º vencimento mensal), alerta de divergência entre soma das parcelas e total; PDF/Word com proposta ou contrato.
+- **Aprovar e converter**: marca a proposta como aprovada/convertida, cria a obra (quando não houver obra vinculada, com o valor total) e gera **um lançamento a receber no Financeiro por parcela** (honorários, status pendente, vencimento da parcela, vínculo `proposta_id`). Botão “Ver lançamentos”.
+
+### 20.3 Portal do cliente online
+- Botão **Compartilhar link / Publicar portal online** em: Obras → Relatórios (portal de acompanhamento com resumo, cronograma, curva S, medições e diário com fotos), Vistorias (relatório) e Avaliações (evolutivo/rural/PTAM).
+- O conteúdo é publicado por token em `portal_links` (servidor local em `data/portal.json`; Supabase via RPC pública `obter_portal`), e aberto em `portal.html?t=<token>` sem login, responsivo e com botão Imprimir/PDF. Ao republicar o mesmo registro no mesmo navegador, o token é reaproveitado (o link exibido continua o mesmo e o conteúdo é atualizado).
+
+### 20.4 Gantt e tarefas/punch list
+- **Gantt do cronograma** na aba Cronograma: barras por etapa (início–fim), preenchimento pelo % executado, linha de hoje e destaque em vermelho para etapas atrasadas.
+- **Aba Tarefas** na obra e painel de pendências na vistoria: título, descrição, responsável, prazo, prioridade (baixa/média/alta) e status (pendente/em andamento/concluída), com atraso calculado, concluir/reabrir em um clique e resumo (abertas, atrasadas, concluídas).
+
+### 20.5 Fotos com carimbo
+- No RDO (Obras) e nas Vistorias, as fotos são reduzidas e recebem **carimbo na própria imagem** com legenda, data/hora e coordenadas GPS (± precisão), além dos metadados no registro.
+
+### Testes do Lote 2
+- **Vistorias NBR 16747**: modelo predial criou 20 itens; 19 OK + 1 Problema → conformidade 95,0%; patologia via item (Anomalia/Exógena/Prioridade 1, G 5 × U 4 × T 3 → GUT 60) salva; foto com carimbo (JPEG com GPS −21,253100 / −45,075200 ±12 m) vinculada ao item “Telhado, calhas, rufos e condutores” (contador 1 foto no item); tarefa gerada a partir da patologia (prioridade Alta); relatório com NBR 16747, patologia, GUT 60 e Lista de prioridades; link público abriu o relatório no portal.
+- **Portal obra**: link público exibiu “Construção Casa Ana”, resumo, cronograma, curva S e RDO “Concretagem da fundação” com a foto carimbada; endpoint `/api/portal-publico` OK.
+- **Propostas**: catálogo com 2 serviços; proposta com Laudo R$ 2.500 + Vistoria R$ 800 = R$ 3.300; 3 parcelas iguais de R$ 1.100 (10/01, 10/02, 10/03/2027); PDF conferido; conversão criou a obra “Avaliação e vistoria — Casa Centro” (R$ 3.300,00) e 3 lançamentos “origem: proposta” no Financeiro (emitido R$ 3.300, a receber R$ 3.300).
+- **Tarefas/Gantt**: Gantt com barras e linha de hoje; tarefa “Comprar esquadrias” (Alta, 30/12/2026) concluída (abertas 0, concluídas 1).
+- **RDO com carimbo**: foto reduzida com legenda, data/hora e GPS gravados (JPEG 6.915 caracteres) e legenda exibida no RDO.
+- **Supabase**: `obras_tarefas`, `propostas`, `escritorio_servicos`, `portal_links` e colunas `vistorias.norma/nivel/anamnese/documentos/manutencao` e `honorarios.proposta_id` aplicadas; CRUD autenticado 201/200/204, anon 401 e RPC pública `obter_portal` retornando o conteúdo do token.

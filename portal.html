@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#141416">
+<title>Portal do cliente</title>
+<style>
+  :root{--ink:#141416;--gold:#C6A15B;--gold2:#A9853F;--bg:#F7F5F0;--muted:#6f6b63;--line:#e8e3d9}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,"Segoe UI",Arial,sans-serif;font-size:14px;line-height:1.5}
+  .ptop{background:#141416;color:#fff;padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+  .ptop b{font-size:13px}.ptop span{font-size:10px;color:var(--gold);text-transform:uppercase;letter-spacing:.1em;display:block}
+  .ptop em{margin-left:auto;font-style:normal;font-size:11px;color:#bdb7ab}
+  .ptop button{height:32px;font-size:11px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;cursor:pointer}
+  .ptop button:hover{background:rgba(255,255,255,.1)}
+  #portal-doc{max-width:960px;margin:0 auto;padding:0 0 40px}
+  #portal-msg{max-width:640px;margin:60px auto;text-align:center;color:var(--muted);padding:0 20px}
+  #portal-msg b{display:block;color:var(--ink);font-size:16px;margin-bottom:6px}
+  /* ---- portal de obra ---- */
+  #portal-doc header.pobra{background:#141416;color:#fff;padding:16px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;border-radius:12px}
+  #portal-doc header.pobra img{width:44px;height:44px;border-radius:50%;background:#f7f1e3;border:2px solid #C6A15B;object-fit:contain}
+  #portal-doc header.pobra b{display:block;font-size:16px}
+  #portal-doc header.pobra span{display:block;font-size:10px;color:#C6A15B;text-transform:uppercase;letter-spacing:.1em}
+  #portal-doc header.pobra em{margin-left:auto;font-style:normal;font-size:11px;color:#bdb7ab}
+  #portal-doc main{max-width:920px;margin:0 auto;padding:24px 18px 40px}
+  #portal-doc .kicker{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#A9853F;margin:0}
+  #portal-doc h1{margin:4px 0 16px;font-size:26px;letter-spacing:-.02em;border:0}
+  #portal-doc h2{font-size:15px;margin:26px 0 8px;padding-bottom:4px;border-bottom:2px solid #C6A15B}
+  #portal-doc .resumo{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:10px;margin:14px 0}
+  #portal-doc .resumo>div{background:#fff;border:1px solid #e8e3d9;border-radius:10px;padding:12px}
+  #portal-doc .resumo span{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#6f6b63;font-weight:600}
+  #portal-doc .resumo b{display:block;font-size:17px;margin-top:4px}
+  #portal-doc .resumo .big{background:#f7f1e3}
+  #portal-doc .resumo .big b{font-size:24px}
+  #portal-doc .bar{height:8px;border-radius:99px;background:#e8e3d9;overflow:hidden;margin-top:6px}
+  #portal-doc .bar i{display:block;height:100%;background:linear-gradient(90deg,#C6A15B,#A9853F)}
+  #portal-doc table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e8e3d9;border-radius:8px;overflow:hidden;font-size:12.5px;margin:8px 0}
+  #portal-doc th,#portal-doc td{padding:7px 9px;border-bottom:1px solid #eef1f5;text-align:left;vertical-align:top}
+  #portal-doc th{background:#faf8f4;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#6f6b63}
+  #portal-doc tr:last-child td{border-bottom:0}
+  #portal-doc svg{max-width:100%;height:auto;background:#fff;border:1px solid #e8e3d9;border-radius:8px;padding:6px}
+  #portal-doc .op-rdo{background:#fff;border:1px solid #e8e3d9;border-radius:10px;padding:12px 14px;margin:10px 0}
+  #portal-doc .op-rdo p{margin:4px 0}
+  #portal-doc .op-meta{color:#6f6b63;font-size:11px}
+  #portal-doc .op-fotos{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  #portal-doc .op-foto{width:31%}
+  #portal-doc .op-foto img{width:100%;height:130px;object-fit:cover;border-radius:6px;display:block}
+  #portal-doc .op-foto .op-meta{margin-top:2px}
+  #portal-doc footer{text-align:center;color:#6f6b63;font-size:11px;margin-top:30px}
+  /* ---- documentos (parecer, vistoria, proposta, relatório) ---- */
+  #portal-doc .pdoc{background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:16px;padding:28px 30px;box-shadow:0 6px 24px rgba(20,20,22,.05)}
+  #portal-doc .pdoc h1{font-size:20px;margin:0 0 6px;border-bottom:3px solid #C6A15B;padding-bottom:8px;letter-spacing:-.01em}
+  #portal-doc .pdoc h2{font-size:13.5px;margin:20px 0 6px;padding-bottom:3px;border-bottom:1px solid #e8e3d9;color:#141416}
+  #portal-doc .pdoc h3{font-size:12px;margin:14px 0 4px}
+  #portal-doc .pdoc p{margin:6px 0}
+  #portal-doc .pdoc table{font-size:12px}
+  #portal-doc .pdoc th{background:#141416;color:#fff}
+  #portal-doc .pdoc .op-fotos{display:flex;flex-wrap:wrap;gap:8px}
+  #portal-doc .pdoc .op-foto{width:31%}
+  #portal-doc .pdoc .op-foto img{width:100%;height:130px;object-fit:cover;border-radius:6px}
+  #portal-doc .pdoc .op-svg svg{width:100%;height:auto}
+  @media(max-width:700px){#portal-doc .resumo{grid-template-columns:1fr 1fr}#portal-doc .op-foto{width:47%}#portal-doc .pdoc{padding:18px 16px}#portal-doc header.pobra{margin:10px 10px 0}}
+  @media print{.ptop{display:none}body{background:#fff}#portal-doc{padding:0}#portal-doc .pdoc{border:0;box-shadow:none;padding:0;margin:0}#portal-doc header.pobra{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<div class="ptop" id="ptop" style="display:none">
+  <div><b id="ptop-marca"></b><span id="ptop-sub"></span></div>
+  <em id="ptop-data"></em>
+  <button type="button" onclick="window.print()">Imprimir / PDF</button>
+</div>
+<div id="portal-msg"><b>Carregando…</b>Buscando o conteúdo compartilhado.</div>
+<div id="portal-doc"></div>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  const msg = document.getElementById('portal-msg');
+  const doc = document.getElementById('portal-doc');
+  const CFG = window.CONFIG || {};
+  const params = new URLSearchParams(location.search);
+  const token = String(params.get('t') || '').trim();
+  const local = /^(localhost|127\.0\.0\.1|192\.168\.)/.test(location.hostname);
+  function erro(titulo, texto) { msg.style.display = 'block'; msg.innerHTML = '<b>' + titulo + '</b>' + texto; }
+  if (!token) { erro('Link inválido', 'O endereço não contém o código do portal (parâmetro t).'); return; }
+  async function buscar() {
+    if (local) {
+      try { const r = await fetch('/api/portal-publico?token=' + encodeURIComponent(token), { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j && j.item) return j.item; } } catch (e) { /* tenta nuvem */ }
+    }
+    const sb = CFG.supabase || {};
+    if (sb.url && sb.anonKey) {
+      const r = await fetch(sb.url.replace(/\/$/, '') + '/rest/v1/rpc/obter_portal', { method: 'POST', headers: { apikey: sb.anonKey, Authorization: 'Bearer ' + sb.anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: token }) });
+      if (r.ok) { const j = await r.json(); if (j && j.item) return j.item; }
+    }
+    return null;
+  }
+  function render(item) {
+    msg.style.display = 'none';
+    document.title = (item.titulo || 'Portal do cliente') + (item.marca ? ' — ' + item.marca : '');
+    document.getElementById('ptop').style.display = 'flex';
+    document.getElementById('ptop-marca').textContent = item.marca || 'Portal do cliente';
+    document.getElementById('ptop-sub').textContent = item.subtitulo || '';
+    let dt = '';
+    try { dt = item.atualizado_em ? new Date(item.atualizado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; } catch (e) { /* ignora */ }
+    document.getElementById('ptop-data').textContent = dt ? 'Atualizado em ' + dt : '';
+    if (item.tipo === 'obra') { doc.innerHTML = item.html || ''; }
+    else { const div = document.createElement('div'); div.className = 'pdoc'; div.innerHTML = item.html || ''; doc.appendChild(div); }
+  }
+  buscar().then(item => { if (item) render(item); else erro('Conteúdo não encontrado', 'O link pode ter sido revogado ou ainda não foi publicado. Confira o endereço com o responsável.'); })
+    .catch(() => erro('Não foi possível carregar', 'Verifique sua conexão com a internet e tente novamente.'));
+})();
+</script>
+</body>
+</html>

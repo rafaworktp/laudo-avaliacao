@@ -981,14 +981,14 @@
         return { ok: true };
       }
 
-      // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo ----------
-      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo)(?:\/([^/]+))?$/);
+      // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo, tarefas, propostas, serviços ----------
+      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo|tarefas|propostas|servicos)(?:\/([^/]+))?$/);
       if (platMatch) {
         await this.auth();
         const ent = platMatch[1];
-        const table = { clientes: 'clientes', imoveis: 'imoveis', obras: 'obras', documentos: 'documentos', etapas: 'obras_etapas', rdo: 'obras_rdo', medicoes: 'obras_medicoes', cef: 'obras_cef', orcamento: 'obras_orcamento', aditivos: 'obras_aditivos', lancamentos: 'obras_lancamentos', vistorias: 'vistorias', honorarios: 'honorarios', pareceres: 'pareceres', catalogo: 'obras_catalogo' }[ent];
+        const table = { clientes: 'clientes', imoveis: 'imoveis', obras: 'obras', documentos: 'documentos', etapas: 'obras_etapas', rdo: 'obras_rdo', medicoes: 'obras_medicoes', cef: 'obras_cef', orcamento: 'obras_orcamento', aditivos: 'obras_aditivos', lancamentos: 'obras_lancamentos', vistorias: 'vistorias', honorarios: 'honorarios', pareceres: 'pareceres', catalogo: 'obras_catalogo', tarefas: 'obras_tarefas', propostas: 'propostas', servicos: 'escritorio_servicos' }[ent];
         const id = platMatch[2] ? decodeURIComponent(platMatch[2]) : null;
-        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc', etapas: 'ordem.asc', rdo: 'data.desc', medicoes: 'numero.desc', cef: 'atualizado_em.desc', orcamento: 'ordem.asc', aditivos: 'numero.asc', lancamentos: 'data.desc', vistorias: 'data.desc', honorarios: 'data_vencimento.asc', pareceres: 'atualizado_em.desc', catalogo: 'descricao.asc' }[ent];
+        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc', etapas: 'ordem.asc', rdo: 'data.desc', medicoes: 'numero.desc', cef: 'atualizado_em.desc', orcamento: 'ordem.asc', aditivos: 'numero.asc', lancamentos: 'data.desc', vistorias: 'data.desc', honorarios: 'data_vencimento.asc', pareceres: 'atualizado_em.desc', catalogo: 'descricao.asc', tarefas: 'prazo.asc', propostas: 'atualizado_em.desc', servicos: 'nome.asc' }[ent];
         if (method === 'GET' && !id) {
           const rows = await this.raw('/rest/v1/' + table + '?select=*&order=' + ordem);
           return { ok: true, lista: rows || [], entidade: ent };
@@ -1009,6 +1009,20 @@
           return { ok: true };
         }
         throw new Error('método não suportado');
+      }
+
+      // ---------- portal público (links de acompanhamento e documentos) ----------
+      if (p === '/api/portal' && (method === 'POST' || method === 'PUT')) {
+        await this.auth();
+        const obj = Object.assign({}, body || {});
+        if (!obj.token) throw new Error('token obrigatório');
+        delete obj._synced;
+        const rows = await this.raw('/rest/v1/portal_links?on_conflict=token&select=*', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+          body: JSON.stringify(obj)
+        });
+        return { ok: true, item: rows && rows[0] };
       }
 
       throw new Error('rota não encontrada');

@@ -24,6 +24,11 @@ create table if not exists public.vistorias (
   atualizado_em timestamptz not null default now()
 );
 
+alter table public.vistorias add column if not exists norma text;
+alter table public.vistorias add column if not exists nivel text;
+alter table public.vistorias add column if not exists anamnese text;
+alter table public.vistorias add column if not exists documentos text;
+alter table public.vistorias add column if not exists manutencao text;
 alter table public.vistorias enable row level security;
 
 drop policy if exists "authenticated_all" on public.vistorias;
