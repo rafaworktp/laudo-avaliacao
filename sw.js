@@ -1,7 +1,7 @@
 /* Service worker do LaudoAvaliacao — PWA com cache offline do app.
    Estratégia: rede primeiro para o mesmo domínio (sempre atualizado quando online),
    cache como reserva quando offline. APIs externas e /api/ passam direto. */
-const CACHE = 'laudo-avaliacao-v5';
+const CACHE = 'laudo-avaliacao-v6';
 const ASSETS = [
   './', './index.html', './cliente.html', './app.js', './config.js',
   './core/plataforma.js', './modules/plataforma.js',
@@ -10,7 +10,10 @@ const ASSETS = [
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {}).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then(c => Promise.all(ASSETS.map(u => fetch(new Request(u, { cache: 'reload' })).then(r => { if (r && r.ok) return c.put(u, r); }).catch(() => {}))))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -30,7 +33,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;   // BCB, IBGE, BrasilAPI etc.
   if (url.pathname.includes('/api/')) return;         // servidor local/Supabase
   e.respondWith(
-    fetch(req).then(r => {
+    fetch(req, { cache: 'no-cache' }).then(r => {
       if (r && r.ok && r.type === 'basic') {
         const cp = r.clone();
         caches.open(CACHE).then(c => c.put(req, cp)).catch(() => {});
