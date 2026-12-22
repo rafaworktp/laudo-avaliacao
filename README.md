@@ -3,7 +3,7 @@
 Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo método comparativo direto (NBR 14653-1:2019 / NBR 14653-2:2011), com:
 
 - **plataforma de engenharia (Fase 0)**: Dashboard, Laudos, Obras, Clientes, Imóveis, Documentos e Configurações (marca/white-label), com tenant `empresa` desde já;
-- **Módulo Obras (Fase 1)**: cronograma físico-financeiro com curva S, diário de obra (RDO) offline com fotos GPS, medições com boletim, relatório PDF/Word e portal do cliente em HTML;
+- **Módulo Obras (Fase 1)**: cronograma físico-financeiro com curva S, diário de obra (RDO) offline com fotos GPS, medições com boletim, relatório PDF/Word e portal do cliente em HTML; **acompanhamento CEF (Caixa)** no modelo **PCI + PLS** (20 serviços com faixas de incidência, BDI, cronograma de parcelas, PLS por parcela com fotos e emissão em PDF/Word/Excel);
 - **cálculo automático** por fatores ou por regressão linear (OLS);
 - **busca de modelos** (combinações de variáveis × linear/semilog/log-log, ordenadas por R² ajustado) e **pressupostos estatísticos** (Shapiro-Wilk, Jarque-Bera, Breusch-Pagan, White, correlação/VIF, resíduos > 2σ, Cook, sinais esperados);
 - **gráficos automáticos no laudo** (qh por comparável, boxplot, observado × previsto, resíduos padronizados);
@@ -75,8 +75,10 @@ No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 | `core/plataforma.js` | Núcleo da plataforma: tenant, marca (white-label), dados de clientes/imóveis/obras/documentos com cache local + sincronização. |
 | `modules/plataforma.js` | Módulos Dashboard, Clientes, Imóveis, Obras, Documentos e Configurações. |
 | `modules/obras.js` | Módulo Obras (Fase 1): cronograma/curva S, RDO offline com fotos GPS, medições, relatórios e portal do cliente. |
+| `modules/cef.js` | Módulo CEF (Caixa): PCI (Proposta de Construção Individual) + PLS (Planilha de Levantamento de Serviços), custos/incidências, cronograma CEF e emissão em PDF/Word/Excel. |
 | `supabase/plataforma.sql` | Script SQL para criar as tabelas `clientes`, `imoveis`, `obras`, `documentos` no Supabase (com RLS para autenticados). |
 | `supabase/obras.sql` | Script SQL para criar as tabelas `obras_etapas`, `obras_rdo` e `obras_medicoes` no Supabase (com RLS). |
+| `supabase/cef.sql` | Script SQL para criar a tabela `obras_cef` (dados PCI/PLS por obra, JSONB, com RLS). |
 | `scripts/atualizar-indices.mjs` | Busca os índices no BCB, o CUB no Sinduscon-MG e o SINAPI no IBGE e regrava `indices.json`. |
 | `.github/workflows/atualizar-indices.yml` | Executa o script semanalmente (segunda-feira) e commita `indices.json` se houver mudança. |
 | `server.js` | Servidor Node.js opcional (modo local/legado), com laudos, solicitações, comparáveis e usuários em `data/`. |
@@ -432,3 +434,23 @@ As entidades novas usam os endpoints `/api/etapas`, `/api/rdo` e `/api/medicoes`
 - RDO com foto e GPS simulado (−21,2531 / −45,0752 ±12 m): foto e metadados exibidos e salvos.
 - Medição 1 (Fundação 100%, Estrutura 25%): 40,0% físico, R$ 120.000,00 medido, saldo R$ 180.000,00. Medição 2 (Estrutura 60%, Acabamento 10%): 57,0% físico, R$ 51.000,00 na medição, acumulado R$ 171.000,00, saldo R$ 129.000,00. Boletim de Medição nº 1 conferido.
 - Relatórios: impressão preenche o relatório completo; Word (.doc) com título, curva S em PNG e RDOs; portal do cliente (.html) autocontido com logo, curva S, fotos e medições.
+
+---
+
+## 17. Módulo CEF — acompanhamento de obras da Caixa
+
+Baseado no modelo de referência da CAIXA para financiamento de construção: **PCI (Proposta de Construção Individual)** + **PLS (Planilha de Levantamento de Serviços)**. A aba **CEF (Caixa)** fica dentro do acompanhamento de cada obra (Obras → Abrir → CEF) e tem quatro blocos:
+
+- **1. Proposta (PCI)**: modalidade (construção individual / reforma e melhoria / conclusão-ampliação), executor (profissional autônomo — BDI até 6% — ou construtora — BDI até 18%), proponente (nome, CPF, e-mail, telefone), responsáveis técnicos de projeto e execução (nome, CREA/CAU, ART/RRT), construtora, matrícula, coordenadas, áreas, valor do terreno, referência de custo (SINAPI/CUB/ABNT NBR 12721/PINI/mercado), memorial descritivo e serviços adicionais. Emissão da **PCI em PDF (impressão), Word (.doc) e Excel (.xls)**.
+- **2. Custos e incidências**: os **20 serviços fixos** da PCI (barracão/projetos, infraestrutura, supraestrutura, paredes, esquadrias, vidros, coberturas, impermeabilizações, revestimentos internos, forros, revestimentos externos, pinturas, pisos, acabamentos, instalações elétricas, hidráulicas, esgoto/pluviais, louças e metais, complementos, outros), com cálculo automático da **incidência (%)** de cada serviço, comparação com as **faixas mínima/máxima de referência** (modelo 2025), alerta de BDI acima do limite, campo de **justificativa técnica** para itens fora da faixa e botão para **sugerir custos pelas etapas do cronograma da obra**.
+- **3. Cronograma físico-financeiro CEF**: parcelas com mês (AAAA-MM), descrição e percentual, com valor calculado sobre o total com BDI; conferência automática das regras da CAIXA (**soma 100%**, **cada parcela ≤ 15%**, **última parcela ≥ 5%**); botão **Gerar sugestão pelo cronograma da obra** (distribui a evolução física mensal das etapas, quebra em parcelas iguais de até 15%, elimina sobras mínimas e garante a última parcela ≥ 5%).
+- **4. PLS**: uma PLS por parcela/vistoria, com número, data, percentual **acumulado** por serviço (o % anterior é preenchido automaticamente pela PLS anterior), ocorrências e **relatório fotográfico** com as fotos dos RDOs do período. Calcula físico CEF, valor medido, acumulado e saldo. Emissão de cada **PLS em PDF (impressão), Word (.doc) e Excel (.xls)**.
+
+As entidades usam o endpoint `/api/cef` (`data/cef.json` no modo local; tabela `obras_cef` no Supabase — aplicar `supabase/cef.sql`). Excluir uma obra remove também o registro CEF vinculado.
+
+### Testes do módulo CEF
+- Obra de teste R$ 300.000 (Fundação 30% / R$ 90.000; Estrutura 40% / R$ 120.000; Acabamento 30% / R$ 90.000), BDI 6% → total com BDI R$ 318.000,00.
+- Sugestão de custos pelas etapas: grupos 2, 3 e 14 com R$ 90.000 / R$ 120.000 / R$ 90.000; 3 serviços fora da faixa sinalizados e justificativa salva.
+- Sugestão de cronograma: 10 parcelas entre 12/2026 e 06/2027, soma 100,00%, todas ≤ 15% e última 7,52% (≥ 5%).
+- PLS nº 1 (fundação 100%, estrutura 100%, acabamentos 50%): físico CEF 85,0%, medido R$ 270.300,00, saldo R$ 47.700,00. PLS nº 2 (acabamentos 100%): medido R$ 47.700,00, acumulado R$ 318.000,00, saldo R$ 0,00, físico 100%.
+- Emissões: PCI e PLS em PDF (impressão), Word (.doc) e Excel (.xls) gerados; registro sincronizado em `/api/cef`.

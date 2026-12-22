@@ -35,6 +35,7 @@ Projeto `laudo-avaliacao` — conta Kathleen Goulart, região `sa-east-1` (São 
 | `usuarios` | cadastro da equipe: nome, e-mail, telefone, cargo, status. |
 | `clientes`, `imoveis`, `obras`, `documentos` | cadastros da plataforma (Fase 0), com coluna `empresa` (tenant). Criar executando `supabase/plataforma.sql` no SQL Editor. |
 | `obras_etapas`, `obras_rdo`, `obras_medicoes` | cronograma, diário de obra (RDO, fotos em JSONB) e medições (Fase 1). Criar executando `supabase/obras.sql` no SQL Editor. |
+| `obras_cef` | acompanhamento CEF (PCI + PLS) por obra: proposta, custos/incidências, cronograma e PLS em JSONB. Criar executando `supabase/cef.sql` no SQL Editor. |
 
 ### Funções RPC
 
@@ -152,6 +153,7 @@ docker run -d -p 8787:8787 -e ADMIN_PASSWORD=SUA_SENHA -e PUBLIC_URL=https://seu
 - [x] Fase 0 da plataforma: Dashboard, Clientes, Imóveis, Obras, Documentos, Configurações (marca/white-label) e API local (`/api/clientes`, `/api/imoveis`, `/api/obras`, `/api/documentos`).
 - [x] Executar `supabase/plataforma.sql` no SQL Editor do Supabase para ativar a sincronização na nuvem dos novos cadastros (aplicado em 22/12/2026: tabelas `clientes`, `imoveis`, `obras`, `documentos` com RLS; CRUD autenticado testado e anon bloqueado).
 - [x] Fase 1 — Módulo Obras MVP: cronograma + curva S, RDO offline com fotos GPS, medições/boletim, relatórios PDF/Word e portal do cliente em HTML; `supabase/obras.sql` aplicado (`obras_etapas`, `obras_rdo`, `obras_medicoes`).
+- [x] Módulo CEF (Caixa) no acompanhamento de obras: PCI + PLS (20 serviços com faixas de incidência, BDI, cronograma CEF, PLS por parcela com fotos) e emissão em PDF/Word/Excel; `supabase/cef.sql` aplicado (`obras_cef`).
 - [ ] Fazer o push das alterações de índices/CUB/SINAPI para ativar o workflow no GitHub.
 - [x] Supabase da Kathleen mantido ativo; projeto `Pdental` existente não foi alterado.
 - [x] Conta/repositório antigo do Bruno mantido intacto, sem exclusão (conforme solicitado).

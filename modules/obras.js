@@ -231,8 +231,8 @@
         if (b.dataset.edit) abrirObraModal(lista.find(x => x.id === b.dataset.edit));
         if (b.dataset.del) {
           const o = lista.find(x => x.id === b.dataset.del);
-          if (!confirm('Excluir a obra ' + (o ? o.nome : '') + ' e seus registros (etapas, RDO e medições)?')) return;
-          for (const ent of ['etapas', 'rdo', 'medicoes']) {
+          if (!confirm('Excluir a obra ' + (o ? o.nome : '') + ' e seus registros (etapas, RDO, medições e dados CEF)?')) return;
+          for (const ent of ['etapas', 'rdo', 'medicoes', 'cef']) {
             const deps = (await P.listar(ent)).lista.filter(x => x.obra_id === b.dataset.del);
             for (const d of deps) await P.excluir(ent, d.id);
           }
@@ -286,7 +286,7 @@
         '<div class="stat"><div class="stat-label">Valor medido</div><div class="stat-value" style="font-size:19px">' + (res.valorMedido > 0 ? fmtBRL(res.valorMedido) : '—') + '</div><div class="stat-note">saldo: ' + (res.baseValor > 0 ? fmtBRL(res.saldo) : '—') + '</div></div>' +
         '<div class="stat"><div class="stat-label">Status / prazo</div><div class="stat-value" style="font-size:16px">' + esc(obra.status || 'Planejamento') + '</div><div class="stat-note">' + esc([obra.data_inicio ? dataBR(obra.data_inicio) : '', obra.data_fim ? dataBR(obra.data_fim) : '', dias !== null ? (dias >= 0 ? dias + ' dia(s) restante(s)' : Math.abs(dias) + ' dia(s) em atraso') : ''].filter(Boolean).join(' → ') || '—') + '</div></div>' +
       '</div>' +
-      '<div class="obr-tabs" id="obr-tabs"><button type="button" data-aba="cronograma" class="' + (abaAtual === 'cronograma' ? 'ativa' : '') + '">Cronograma</button><button type="button" data-aba="rdo" class="' + (abaAtual === 'rdo' ? 'ativa' : '') + '">Diário de obra (' + ctx.rdos.length + ')</button><button type="button" data-aba="medicoes" class="' + (abaAtual === 'medicoes' ? 'ativa' : '') + '">Medições (' + ctx.medicoes.length + ')</button><button type="button" data-aba="relatorios" class="' + (abaAtual === 'relatorios' ? 'ativa' : '') + '">Relatórios</button></div>' +
+      '<div class="obr-tabs" id="obr-tabs"><button type="button" data-aba="cronograma" class="' + (abaAtual === 'cronograma' ? 'ativa' : '') + '">Cronograma</button><button type="button" data-aba="rdo" class="' + (abaAtual === 'rdo' ? 'ativa' : '') + '">Diário de obra (' + ctx.rdos.length + ')</button><button type="button" data-aba="medicoes" class="' + (abaAtual === 'medicoes' ? 'ativa' : '') + '">Medições (' + ctx.medicoes.length + ')</button><button type="button" data-aba="cef" class="' + (abaAtual === 'cef' ? 'ativa' : '') + '">CEF (Caixa)</button><button type="button" data-aba="relatorios" class="' + (abaAtual === 'relatorios' ? 'ativa' : '') + '">Relatórios</button></div>' +
       '<div id="obr-aba"></div>';
     sec.querySelector('#obr-voltar').onclick = () => { obraAtual = null; renderObras(); };
     sec.querySelector('#obr-editar').onclick = () => abrirObraModal(obra);
@@ -299,6 +299,7 @@
     if (!box) return;
     if (abaAtual === 'rdo') return renderAbaRdo(box, ctx);
     if (abaAtual === 'medicoes') return renderAbaMedicoes(box, ctx);
+    if (abaAtual === 'cef') { if (window.CefModulo) return window.CefModulo.renderAba(box, ctx); return; }
     if (abaAtual === 'relatorios') return renderAbaRelatorios(box, ctx);
     return renderAbaCronograma(box, ctx);
   }
@@ -572,6 +573,7 @@
   }
 
   // ---------- registro e boot ----------
+  window.ObrasUI = { imprimir: imprimirObra, baixarArquivo, fotoMeta, dataBR, dataHora, calcResumo, valorEtapa, nnum, hojeISO, esc, fmtBRL, fmtNum };
   P.registerView('obras', renderObras);
   // clicar no menu Obras volta para a lista
   document.addEventListener('click', e => { const a = e.target && e.target.closest && e.target.closest('.module-link[data-view="obras"]'); if (a) obraAtual = null; }, true);

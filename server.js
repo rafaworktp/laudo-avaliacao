@@ -313,8 +313,8 @@ async function handleApi(req, res, url) {
   }
 
   // ---------- plataforma: clientes, imóveis, obras, documentos, etapas, rdo, medições ----------
-  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json', etapas: 'etapas.json', rdo: 'rdo.json', medicoes: 'medicoes.json' };
-  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes)(?:\/([^/]+))?$/);
+  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json', etapas: 'etapas.json', rdo: 'rdo.json', medicoes: 'medicoes.json', cef: 'cef.json' };
+  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef)(?:\/([^/]+))?$/);
   if (entMatch) {
     if (!requireAdmin(req, res)) return;
     const ent = entMatch[1];
