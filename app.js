@@ -981,14 +981,14 @@
         return { ok: true };
       }
 
-      // ---------- plataforma: clientes, imóveis, obras, documentos, etapas, rdo, medições, cef ----------
-      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef)(?:\/([^/]+))?$/);
+      // ---------- plataforma: clientes, imóveis, obras, documentos, etapas, rdo, medições, cef, orçamento, aditivos, lançamentos ----------
+      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos)(?:\/([^/]+))?$/);
       if (platMatch) {
         await this.auth();
         const ent = platMatch[1];
-        const table = { clientes: 'clientes', imoveis: 'imoveis', obras: 'obras', documentos: 'documentos', etapas: 'obras_etapas', rdo: 'obras_rdo', medicoes: 'obras_medicoes', cef: 'obras_cef' }[ent];
+        const table = { clientes: 'clientes', imoveis: 'imoveis', obras: 'obras', documentos: 'documentos', etapas: 'obras_etapas', rdo: 'obras_rdo', medicoes: 'obras_medicoes', cef: 'obras_cef', orcamento: 'obras_orcamento', aditivos: 'obras_aditivos', lancamentos: 'obras_lancamentos' }[ent];
         const id = platMatch[2] ? decodeURIComponent(platMatch[2]) : null;
-        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc', etapas: 'ordem.asc', rdo: 'data.desc', medicoes: 'numero.desc', cef: 'atualizado_em.desc' }[ent];
+        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc', etapas: 'ordem.asc', rdo: 'data.desc', medicoes: 'numero.desc', cef: 'atualizado_em.desc', orcamento: 'ordem.asc', aditivos: 'numero.asc', lancamentos: 'data.desc' }[ent];
         if (method === 'GET' && !id) {
           const rows = await this.raw('/rest/v1/' + table + '?select=*&order=' + ordem);
           return { ok: true, lista: rows || [], entidade: ent };

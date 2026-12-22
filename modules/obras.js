@@ -92,6 +92,21 @@
     const valorMedido = etapas.reduce((s, e) => s + Math.min(100, Math.max(0, nnum(e.pct_executado))) / 100 * valorEtapa(e, obra), 0);
     return { pesoTotal, valorContrato, valorEtapas, baseValor, pctFisico, valorMedido, saldo: baseValor - valorMedido };
   }
+  // contrato atualizado pelos aditivos aprovados (valor e prazo)
+  function calcContrato(obra, aditivos, baseFallback) {
+    const original = nnum(obra && obra.valor_contratado) > 0 ? nnum(obra.valor_contratado) : nnum(baseFallback);
+    const aprov = (aditivos || []).filter(a => String(a.status || '').toLowerCase() === 'aprovado');
+    const aditivosValor = Math.round(aprov.reduce((s, a) => s + nnum(a.valor), 0) * 100) / 100;
+    const aditivosDias = aprov.reduce((s, a) => s + nnum(a.dias), 0);
+    const atualizado = Math.round((original + aditivosValor) * 100) / 100;
+    let prazoAtualizado = (obra && obra.data_fim) || null;
+    if (prazoAtualizado && /^\d{4}-\d{2}-\d{2}$/.test(String(prazoAtualizado)) && aditivosDias) {
+      const d = new Date(prazoAtualizado + 'T12:00:00');
+      d.setDate(d.getDate() + aditivosDias);
+      prazoAtualizado = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    return { original, aditivosValor, aditivosDias, atualizado, prazoAtualizado };
+  }
   function pctPrevisto(e, ref) {
     const ini = parseD(e.data_inicio), fim = parseD(e.data_fim);
     if (!ini && !fim) return 0;
@@ -231,8 +246,8 @@
         if (b.dataset.edit) abrirObraModal(lista.find(x => x.id === b.dataset.edit));
         if (b.dataset.del) {
           const o = lista.find(x => x.id === b.dataset.del);
-          if (!confirm('Excluir a obra ' + (o ? o.nome : '') + ' e seus registros (etapas, RDO, medições e dados CEF)?')) return;
-          for (const ent of ['etapas', 'rdo', 'medicoes', 'cef']) {
+          if (!confirm('Excluir a obra ' + (o ? o.nome : '') + ' e seus registros (etapas, RDO, medições, CEF, orçamento e financeiro)?')) return;
+          for (const ent of ['etapas', 'rdo', 'medicoes', 'cef', 'orcamento', 'aditivos', 'lancamentos']) {
             const deps = (await P.listar(ent)).lista.filter(x => x.obra_id === b.dataset.del);
             for (const d of deps) await P.excluir(ent, d.id);
           }
@@ -265,7 +280,7 @@
   // ---------- detalhe da obra ----------
   async function renderObraDetalhe(sec) {
     sec.innerHTML = '<div class="page-head"><div><span class="page-kicker">Obras</span><h1>Carregando obra…</h1></div></div>';
-    const [obrasR, cli, imv, etapasR, rdoR, medR] = await Promise.all([P.listar('obras'), P.listar('clientes'), P.listar('imoveis'), P.listar('etapas'), P.listar('rdo'), P.listar('medicoes')]);
+    const [obrasR, cli, imv, etapasR, rdoR, medR, orcR, adtR, lctR] = await Promise.all([P.listar('obras'), P.listar('clientes'), P.listar('imoveis'), P.listar('etapas'), P.listar('rdo'), P.listar('medicoes'), P.listar('orcamento'), P.listar('aditivos'), P.listar('lancamentos')]);
     const obra = obrasR.lista.find(o => o.id === obraAtual);
     if (!obra) { obraAtual = null; return renderObras(); }
     const ctx = {
@@ -274,19 +289,28 @@
       imovel: imv.lista.find(i => i.id === obra.imovel_id),
       etapas: etapasR.lista.filter(e => e.obra_id === obra.id).sort((a, b) => nnum(a.ordem) - nnum(b.ordem)),
       rdos: rdoR.lista.filter(r => r.obra_id === obra.id).sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))),
-      medicoes: medR.lista.filter(m => m.obra_id === obra.id).sort((a, b) => nnum(a.numero) - nnum(b.numero))
+      medicoes: medR.lista.filter(m => m.obra_id === obra.id).sort((a, b) => nnum(a.numero) - nnum(b.numero)),
+      orcamento: orcR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => nnum(a.ordem) - nnum(b.ordem) || String(a.descricao || '').localeCompare(String(b.descricao || ''))),
+      aditivos: adtR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => nnum(a.numero) - nnum(b.numero)),
+      lancamentos: lctR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))
     };
     ctx.resumo = calcResumo(ctx.etapas, obra);
+    ctx.contrato = calcContrato(obra, ctx.aditivos, ctx.resumo.baseValor);
+    ctx.resumo.contratoAtualizado = ctx.contrato.atualizado;
+    ctx.resumo.saldo = ctx.contrato.atualizado - ctx.resumo.valorMedido;
     const res = ctx.resumo;
-    const fim = parseD(obra.data_fim), dias = fim ? Math.ceil((fim - new Date()) / 86400000) : null;
+    const fim = parseD(ctx.contrato.prazoAtualizado || obra.data_fim), dias = fim ? Math.ceil((fim - new Date()) / 86400000) : null;
+    const notaContrato = ctx.contrato.aditivosValor
+      ? 'original ' + fmtBRL(ctx.contrato.original) + (ctx.contrato.aditivosValor >= 0 ? ' + aditivos ' : ' − aditivos ') + fmtBRL(Math.abs(ctx.contrato.aditivosValor))
+      : ([obra.tipo, obra.art ? 'ART ' + obra.art : ''].filter(Boolean).join(' · ') || '—');
     sec.innerHTML = '<div class="page-head"><div><button type="button" class="sec" id="obr-voltar" style="margin-bottom:8px">← Obras</button><span class="page-kicker">Acompanhamento de obra</span><h1>' + esc(obra.nome || 'Obra') + '</h1><p>' + esc([ctx.cliente && ctx.cliente.nome, ctx.imovel && (ctx.imovel.apelido || ctx.imovel.endereco), obra.endereco].filter(Boolean).join(' · ') || 'Sem vínculos') + '</p></div><div class="page-actions"><button type="button" class="sec" id="obr-editar">Editar obra</button><button type="button" id="obr-relatorio-topo">Relatório</button></div></div>' +
       '<div class="stats">' +
-        '<div class="stat"><div class="stat-label">Valor contratado</div><div class="stat-value" style="font-size:19px">' + (res.baseValor > 0 ? fmtBRL(res.baseValor) : '—') + '</div><div class="stat-note">' + esc([obra.tipo, obra.art ? 'ART ' + obra.art : ''].filter(Boolean).join(' · ') || '—') + '</div></div>' +
+        '<div class="stat"><div class="stat-label">Valor contratado</div><div class="stat-value" style="font-size:19px">' + (ctx.contrato.atualizado > 0 ? fmtBRL(ctx.contrato.atualizado) : '—') + '</div><div class="stat-note">' + esc(notaContrato) + '</div></div>' +
         '<div class="stat"><div class="stat-label">Execução física</div><div class="stat-value">' + fmtNum(res.pctFisico, 1) + '%</div><div class="stat-note"><div class="obr-progress"><i style="width:' + Math.min(100, Math.max(0, res.pctFisico)).toFixed(1) + '%"></i></div></div></div>' +
-        '<div class="stat"><div class="stat-label">Valor medido</div><div class="stat-value" style="font-size:19px">' + (res.valorMedido > 0 ? fmtBRL(res.valorMedido) : '—') + '</div><div class="stat-note">saldo: ' + (res.baseValor > 0 ? fmtBRL(res.saldo) : '—') + '</div></div>' +
-        '<div class="stat"><div class="stat-label">Status / prazo</div><div class="stat-value" style="font-size:16px">' + esc(obra.status || 'Planejamento') + '</div><div class="stat-note">' + esc([obra.data_inicio ? dataBR(obra.data_inicio) : '', obra.data_fim ? dataBR(obra.data_fim) : '', dias !== null ? (dias >= 0 ? dias + ' dia(s) restante(s)' : Math.abs(dias) + ' dia(s) em atraso') : ''].filter(Boolean).join(' → ') || '—') + '</div></div>' +
+        '<div class="stat"><div class="stat-label">Valor medido</div><div class="stat-value" style="font-size:19px">' + (res.valorMedido > 0 ? fmtBRL(res.valorMedido) : '—') + '</div><div class="stat-note">saldo: ' + (ctx.contrato.atualizado > 0 ? fmtBRL(res.saldo) : '—') + '</div></div>' +
+        '<div class="stat"><div class="stat-label">Status / prazo</div><div class="stat-value" style="font-size:16px">' + esc(obra.status || 'Planejamento') + '</div><div class="stat-note">' + esc([obra.data_inicio ? dataBR(obra.data_inicio) : '', (ctx.contrato.prazoAtualizado || obra.data_fim) ? dataBR(ctx.contrato.prazoAtualizado || obra.data_fim) : '', ctx.contrato.aditivosDias ? (ctx.contrato.aditivosDias > 0 ? '+' : '') + ctx.contrato.aditivosDias + ' dia(s) de aditivo' : '', dias !== null ? (dias >= 0 ? dias + ' dia(s) restante(s)' : Math.abs(dias) + ' dia(s) em atraso') : ''].filter(Boolean).join(' → ') || '—') + '</div></div>' +
       '</div>' +
-      '<div class="obr-tabs" id="obr-tabs"><button type="button" data-aba="cronograma" class="' + (abaAtual === 'cronograma' ? 'ativa' : '') + '">Cronograma</button><button type="button" data-aba="rdo" class="' + (abaAtual === 'rdo' ? 'ativa' : '') + '">Diário de obra (' + ctx.rdos.length + ')</button><button type="button" data-aba="medicoes" class="' + (abaAtual === 'medicoes' ? 'ativa' : '') + '">Medições (' + ctx.medicoes.length + ')</button><button type="button" data-aba="cef" class="' + (abaAtual === 'cef' ? 'ativa' : '') + '">CEF (Caixa)</button><button type="button" data-aba="relatorios" class="' + (abaAtual === 'relatorios' ? 'ativa' : '') + '">Relatórios</button></div>' +
+      '<div class="obr-tabs" id="obr-tabs"><button type="button" data-aba="cronograma" class="' + (abaAtual === 'cronograma' ? 'ativa' : '') + '">Cronograma</button><button type="button" data-aba="orcamento" class="' + (abaAtual === 'orcamento' ? 'ativa' : '') + '">Orçamento' + (ctx.orcamento.length ? ' (' + ctx.orcamento.length + ')' : '') + '</button><button type="button" data-aba="rdo" class="' + (abaAtual === 'rdo' ? 'ativa' : '') + '">Diário de obra (' + ctx.rdos.length + ')</button><button type="button" data-aba="medicoes" class="' + (abaAtual === 'medicoes' ? 'ativa' : '') + '">Medições (' + ctx.medicoes.length + ')</button><button type="button" data-aba="financeiro" class="' + (abaAtual === 'financeiro' ? 'ativa' : '') + '">Financeiro</button><button type="button" data-aba="cef" class="' + (abaAtual === 'cef' ? 'ativa' : '') + '">CEF (Caixa)</button><button type="button" data-aba="relatorios" class="' + (abaAtual === 'relatorios' ? 'ativa' : '') + '">Relatórios</button></div>' +
       '<div id="obr-aba"></div>';
     sec.querySelector('#obr-voltar').onclick = () => { obraAtual = null; renderObras(); };
     sec.querySelector('#obr-editar').onclick = () => abrirObraModal(obra);
@@ -299,6 +323,8 @@
     if (!box) return;
     if (abaAtual === 'rdo') return renderAbaRdo(box, ctx);
     if (abaAtual === 'medicoes') return renderAbaMedicoes(box, ctx);
+    if (abaAtual === 'orcamento') { if (window.ObrasFin) return window.ObrasFin.renderOrcamento(box, ctx); return; }
+    if (abaAtual === 'financeiro') { if (window.ObrasFin) return window.ObrasFin.renderFinanceiro(box, ctx); return; }
     if (abaAtual === 'cef') { if (window.CefModulo) return window.CefModulo.renderAba(box, ctx); return; }
     if (abaAtual === 'relatorios') return renderAbaRelatorios(box, ctx);
     return renderAbaCronograma(box, ctx);
@@ -402,7 +428,7 @@
     else {
       html += '<div class="table-wrap"><table class="data-table"><thead><tr><th>Medição</th><th>Data</th><th>% físico</th><th>Valor medido</th><th>Acumulado</th><th>Saldo</th><th></th></tr></thead><tbody>' + medicoes.map(m => {
         const c = calcMedicao(m, etapas, obra), pf = pctFisicoMedicao(m, etapas, res.pesoTotal);
-        return '<tr><td><div class="row-title">Medição nº ' + esc(m.numero || '—') + '</div><div class="row-sub">' + esc(m.observacoes || '') + '</div></td><td>' + esc(dataBR(m.data)) + '</td><td>' + fmtNum(pf, 1) + '%</td><td>' + fmtBRL(c.medido) + '</td><td>' + fmtBRL(c.acumulado) + '</td><td>' + fmtBRL(res.baseValor - c.acumulado) + '</td><td><div class="row-actions"><button type="button" class="sec" data-print="' + esc(m.id) + '">Boletim</button><button type="button" class="btn-danger" data-del="' + esc(m.id) + '">Excluir</button></div></td></tr>';
+        return '<tr><td><div class="row-title">Medição nº ' + esc(m.numero || '—') + '</div><div class="row-sub">' + esc(m.observacoes || '') + '</div></td><td>' + esc(dataBR(m.data)) + '</td><td>' + fmtNum(pf, 1) + '%</td><td>' + fmtBRL(c.medido) + '</td><td>' + fmtBRL(c.acumulado) + '</td><td>' + fmtBRL(res.contratoAtualizado - c.acumulado) + '</td><td><div class="row-actions"><button type="button" class="sec" data-print="' + esc(m.id) + '">Boletim</button><button type="button" class="btn-danger" data-del="' + esc(m.id) + '">Excluir</button></div></td></tr>';
       }).join('') + '</tbody></table></div>';
     }
     html += '</div>';
@@ -459,13 +485,17 @@
   }
   function resumoHtml(ctx) {
     const { obra, cliente, imovel, resumo: r } = ctx;
+    const c = ctx.contrato || {};
     const rows = [
       ['Obra', obra.nome], ['Cliente', cliente ? cliente.nome : '—'], ['Imóvel', imovel ? (imovel.apelido || imovel.endereco) : '—'],
       ['Endereço', obra.endereco || (imovel && imovel.endereco) || '—'], ['Tipo', obra.tipo || '—'], ['Status', obra.status || '—'],
       ['Responsável técnico', obra.responsavel || '—'], ['ART/RRT', obra.art || '—'],
-      ['Contrato', r.baseValor > 0 ? fmtBRL(r.baseValor) : '—'], ['Período', [obra.data_inicio ? dataBR(obra.data_inicio) : '', obra.data_fim ? dataBR(obra.data_fim) : ''].filter(Boolean).join(' a ') || '—'],
-      ['Execução física', fmtNum(r.pctFisico, 1) + '%'], ['Valor medido acumulado', fmtBRL(r.valorMedido)], ['Saldo', fmtBRL(r.saldo)]
+      ['Contrato', r.baseValor > 0 ? fmtBRL(r.baseValor) : '—']
     ];
+    if (c.aditivosValor) { rows.push(['Aditivos aprovados', fmtBRL(c.aditivosValor)]); rows.push(['Contrato atualizado', fmtBRL(c.atualizado)]); }
+    rows.push(['Período', [obra.data_inicio ? dataBR(obra.data_inicio) : '', (c.prazoAtualizado || obra.data_fim) ? dataBR(c.prazoAtualizado || obra.data_fim) : ''].filter(Boolean).join(' a ') || '—']);
+    if (c.aditivosDias) rows.push(['Prorrogação (aditivos)', (c.aditivosDias > 0 ? '+' : '') + c.aditivosDias + ' dia(s)']);
+    rows.push(['Execução física', fmtNum(r.pctFisico, 1) + '%'], ['Valor medido acumulado', fmtBRL(r.valorMedido)], ['Saldo', fmtBRL(r.saldo)]);
     return '<table><tbody>' + rows.map(([k, v]) => '<tr><th style="width:30%">' + esc(k) + '</th><td>' + esc(v || '—') + '</td></tr>').join('') + '</tbody></table>';
   }
   function cronogramaHtml(ctx) {
@@ -476,7 +506,7 @@
   function medicoesHtml(ctx) {
     const { etapas, obra, medicoes } = ctx;
     if (!medicoes.length) return '<p>Nenhuma medição registrada.</p>';
-    return '<table><thead><tr><th>Nº</th><th>Data</th><th>% físico</th><th>Valor medido</th><th>Acumulado</th><th>Saldo</th><th>Observações</th></tr></thead><tbody>' + medicoes.map(m => { const c = calcMedicao(m, etapas, obra); return '<tr><td>' + esc(m.numero || '—') + '</td><td>' + esc(dataBR(m.data)) + '</td><td>' + fmtNum(pctFisicoMedicao(m, etapas, ctx.resumo.pesoTotal), 1) + '%</td><td>' + fmtBRL(c.medido) + '</td><td>' + fmtBRL(c.acumulado) + '</td><td>' + fmtBRL(ctx.resumo.baseValor - c.acumulado) + '</td><td>' + esc(m.observacoes || '') + '</td></tr>'; }).join('') + '</tbody></table>';
+    return '<table><thead><tr><th>Nº</th><th>Data</th><th>% físico</th><th>Valor medido</th><th>Acumulado</th><th>Saldo</th><th>Observações</th></tr></thead><tbody>' + medicoes.map(m => { const c = calcMedicao(m, etapas, obra); return '<tr><td>' + esc(m.numero || '—') + '</td><td>' + esc(dataBR(m.data)) + '</td><td>' + fmtNum(pctFisicoMedicao(m, etapas, ctx.resumo.pesoTotal), 1) + '%</td><td>' + fmtBRL(c.medido) + '</td><td>' + fmtBRL(c.acumulado) + '</td><td>' + fmtBRL((ctx.resumo.contratoAtualizado || ctx.resumo.baseValor) - c.acumulado) + '</td><td>' + esc(m.observacoes || '') + '</td></tr>'; }).join('') + '</tbody></table>';
   }
   function rdosHtml(ctx, comFotos) {
     if (!ctx.rdos.length) return '<p>Nenhum RDO registrado.</p>';
@@ -488,12 +518,14 @@
   function relatorioObraHtml(ctx) {
     const svg = svgCurvaS(curvaS(ctx.obra, ctx.etapas, ctx.medicoes));
     const marca = (CORE.marca && CORE.marca.nome) || 'Engenharia';
+    const OF = window.ObrasFin;
+    const extra = OF ? ((OF.orcamentoRelatorioHtml && OF.orcamentoRelatorioHtml(ctx)) || '') + ((OF.financeiroRelatorioHtml && OF.financeiroRelatorioHtml(ctx)) || '') : '';
     return '<h1>Relatório de Acompanhamento de Obra</h1><p class="op-meta">' + esc(marca) + ' · emitido em ' + esc(new Date().toLocaleString('pt-BR')) + '</p>' +
       '<h2>1. Identificação e resumo</h2>' + resumoHtml(ctx) +
       '<h2>2. Cronograma físico-financeiro</h2>' + cronogramaHtml(ctx) +
       (svg ? '<h2>3. Curva S — previsto × realizado</h2><div class="op-svg">' + svg + '</div>' : '') +
       '<h2>4. Medições</h2>' + medicoesHtml(ctx) +
-      '<h2>5. Diário de obra (RDO)</h2>' + rdosHtml(ctx, true);
+      '<h2>5. Diário de obra (RDO)</h2>' + rdosHtml(ctx, true) + extra;
   }
   function relatorioMedicaoHtml(ctx, m) {
     const { obra, etapas, cliente } = ctx;
@@ -501,7 +533,7 @@
     const c = calcMedicao(m, etapas, obra);
     return '<h1>Boletim de Medição nº ' + esc(m.numero || '') + '</h1><p class="op-meta">' + esc(obra.nome || '') + ' · ' + esc(cliente ? cliente.nome : '') + ' · data ' + esc(dataBR(m.data)) + '</p>' +
       '<table><thead><tr><th>Etapa</th><th>Peso</th><th>Valor</th><th>% anterior</th><th>% atual</th><th>Valor medido</th><th>Acumulado</th></tr></thead><tbody>' + itens.map(it => { const e = etapas.find(x => x.id === it.etapa_id); const vt = it.valor_etapa != null ? nnum(it.valor_etapa) : (e ? valorEtapa(e, obra) : 0); return '<tr><td>' + esc(it.nome || (e && e.nome) || '—') + '</td><td>' + fmtNum(nnum(it.peso), 1) + '%</td><td>' + fmtBRL(vt) + '</td><td>' + fmtNum(nnum(it.pct_anterior), 1) + '%</td><td>' + fmtNum(nnum(it.pct), 1) + '%</td><td>' + fmtBRL((nnum(it.pct) - nnum(it.pct_anterior)) / 100 * vt) + '</td><td>' + fmtBRL(nnum(it.pct) / 100 * vt) + '</td></tr>'; }).join('') + '</tbody></table>' +
-      '<p><b>Valor medido na medição:</b> ' + fmtBRL(c.medido) + ' · <b>Acumulado:</b> ' + fmtBRL(c.acumulado) + ' · <b>Saldo:</b> ' + fmtBRL(ctx.resumo.baseValor - c.acumulado) + '</p>' + (m.observacoes ? '<p><b>Observações:</b> ' + esc(m.observacoes) + '</p>' : '');
+      '<p><b>Valor medido na medição:</b> ' + fmtBRL(c.medido) + ' · <b>Acumulado:</b> ' + fmtBRL(c.acumulado) + ' · <b>Saldo:</b> ' + fmtBRL((ctx.resumo.contratoAtualizado || ctx.resumo.baseValor) - c.acumulado) + '</p>' + (m.observacoes ? '<p><b>Observações:</b> ' + esc(m.observacoes) + '</p>' : '');
   }
   function imprimirObra(html) {
     let el = document.getElementById('obra-print');
@@ -560,7 +592,7 @@
       const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Acompanhamento de Obra — ' + esc(ctx.obra.nome || '') + '</title><style>' + PORTAL_CSS + '</style></head><body>' +
         '<header><img src="' + logo + '" alt=""><div><b>' + esc(marca) + '</b><span>' + esc(sub) + '</span></div><em>Atualizado em ' + esc(new Date().toLocaleDateString('pt-BR')) + '</em></header>' +
         '<main><p class="kicker">Acompanhamento de obra</p><h1>' + esc(ctx.obra.nome || '') + '</h1>' +
-        '<section class="resumo"><div class="big"><span>Execução física</span><b>' + fmtNum(r.pctFisico, 1) + '%</b><div class="bar"><i style="width:' + Math.min(100, r.pctFisico).toFixed(1) + '%"></i></div></div><div><span>Valor contratado</span><b>' + fmtBRL(r.baseValor) + '</b></div><div><span>Valor medido</span><b>' + fmtBRL(r.valorMedido) + '</b></div><div><span>Saldo</span><b>' + fmtBRL(r.saldo) + '</b></div></section>' +
+        '<section class="resumo"><div class="big"><span>Execução física</span><b>' + fmtNum(r.pctFisico, 1) + '%</b><div class="bar"><i style="width:' + Math.min(100, r.pctFisico).toFixed(1) + '%"></i></div></div><div><span>Valor contratado</span><b>' + fmtBRL(r.contratoAtualizado || r.baseValor) + '</b></div><div><span>Valor medido</span><b>' + fmtBRL(r.valorMedido) + '</b></div><div><span>Saldo</span><b>' + fmtBRL(r.saldo) + '</b></div></section>' +
         '<section><h2>Dados da obra</h2><table><tbody>' + info.map(([k, v]) => '<tr><th style="width:30%">' + esc(k) + '</th><td>' + esc(v) + '</td></tr>').join('') + '</tbody></table></section>' +
         '<section><h2>Cronograma</h2>' + cronogramaHtml(ctx) + '</section>' +
         (svg ? '<section><h2>Curva S — previsto × realizado</h2>' + svg + '</section>' : '') +

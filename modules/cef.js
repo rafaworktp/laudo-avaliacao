@@ -244,6 +244,9 @@
   async function renderAba(box, ctx) {
     box.innerHTML = '<div class="panel"><div class="empty">Carregando dados CEF…</div></div>';
     const { rec, erro } = await carregar(ctx.obra.id);
+    if (!Array.isArray(ctx.orcamento)) {
+      try { const o = await P.listar('orcamento'); ctx.orcamento = (o.lista || []).filter(x => x.obra_id === ctx.obra.id); } catch (e) { ctx.orcamento = []; }
+    }
     if (!document.body.contains(box)) return;
     desenhar(box, ctx, rec, erro);
   }
@@ -289,7 +292,7 @@
       '<div class="table-wrap"><table class="data-table cef-tabela"><thead><tr><th>#</th><th>Serviço</th><th>Custo (R$)</th><th>Incidência</th><th>Faixa de referência</th><th>Situação</th></tr></thead><tbody>' +
       calc.linhas.map(l => '<tr><td>' + l.g.id + '</td><td>' + esc(l.g.nome) + '</td><td><input type="number" step="any" min="0" class="cef-custo" data-grupo="' + l.g.id + '" value="' + (l.custo ? l.custo : '') + '"></td><td class="cef-inc" data-grupo="' + l.g.id + '">' + (calc.total > 0 ? fmtNum(l.inc, 2) + '%' : '—') + '</td><td>' + fmtNum(l.g.min, 2) + '% a ' + fmtNum(l.g.max, 2) + '%</td><td class="cef-sit" data-grupo="' + l.g.id + '">' + (l.custo <= 0 ? '—' : (l.fora ? '<span class="cef-fora">Fora da faixa</span>' : '<span class="cef-ok">OK</span>')) + '</td></tr>').join('') +
       '<tr class="cef-total"><td></td><td>Custo total dos serviços</td><td id="cef-total-custo">' + fmtBRL(calc.total) + '</td><td>100%</td><td colspan="2">BDI ' + fmtNum(calc.bdi, 2) + '% → valor com BDI: <span id="cef-total-bdi">' + fmtBRL(calc.totalBdi) + '</span></td></tr>' +
-      '</tbody></table></div><div style="padding:0 16px 16px"><label style="display:block;font-size:10.5px;font-weight:600;color:var(--ink-2);margin-bottom:4px">Justificativa técnica para serviços fora da faixa</label><textarea id="c-justificativa" rows="2" style="width:100%">' + esc(pr.justificativa || '') + '</textarea><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="cef-salvar-custos">Salvar custos e justificativa</button><button type="button" class="sec" id="cef-sugerir-custos">Sugerir custos pelas etapas do cronograma</button></div></div></div>';
+      '</tbody></table></div><div style="padding:0 16px 16px"><label style="display:block;font-size:10.5px;font-weight:600;color:var(--ink-2);margin-bottom:4px">Justificativa técnica para serviços fora da faixa</label><textarea id="c-justificativa" rows="2" style="width:100%">' + esc(pr.justificativa || '') + '</textarea><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="cef-salvar-custos">Salvar custos e justificativa</button><button type="button" class="sec" id="cef-sugerir-custos">Sugerir custos pelas etapas do cronograma</button>' + (ctx.orcamento && ctx.orcamento.length ? '<button type="button" class="sec" id="cef-sugerir-orc">Sugerir custos pelo orçamento (' + ctx.orcamento.length + ' itens)</button>' : '') + '</div></div></div>';
 
     // 3. Cronograma CEF
     html += '<div class="panel cef-secao"><div class="panel-toolbar"><strong>3. Cronograma físico-financeiro (CEF)</strong><span class="panel-count">' + cron.linhas.length + ' parcela(s) · soma ' + fmtNum(cron.soma, 2) + '%</span><button type="button" id="cef-parc-nova" style="margin-left:10px">+ Nova parcela</button></div>' +
@@ -344,6 +347,14 @@
       const custos = sugerirCustos(ctx);
       if (!Object.keys(custos).length) { alert('Cadastre etapas com valor no cronograma da obra para usar a sugestão.'); return; }
       if (!confirm('Substituir os custos atuais pela sugestão baseada nas etapas do cronograma da obra?')) return;
+      rec = await salvar(Object.assign({}, rec, { custos }));
+      recarregar(ctx);
+    };
+    const btnOrc = box.querySelector('#cef-sugerir-orc');
+    if (btnOrc) btnOrc.onclick = async () => {
+      const custos = (window.ObrasFin && window.ObrasFin.custosCefDoOrcamento) ? window.ObrasFin.custosCefDoOrcamento(ctx.orcamento || []) : {};
+      if (!Object.keys(custos).length) { alert('Nenhum item com valor no orçamento da obra.'); return; }
+      if (!confirm('Substituir os custos atuais pela sugestão baseada no orçamento da obra (itens agrupados pela categoria CEF)?')) return;
       rec = await salvar(Object.assign({}, rec, { custos }));
       recarregar(ctx);
     };

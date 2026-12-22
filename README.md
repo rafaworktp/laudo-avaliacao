@@ -4,6 +4,7 @@ Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo mé
 
 - **plataforma de engenharia (Fase 0)**: Dashboard, Laudos, Obras, Clientes, Imóveis, Documentos e Configurações (marca/white-label), com tenant `empresa` desde já;
 - **Módulo Obras (Fase 1)**: cronograma físico-financeiro com curva S, diário de obra (RDO) offline com fotos GPS, medições com boletim, relatório PDF/Word e portal do cliente em HTML; **acompanhamento CEF (Caixa)** no modelo **PCI + PLS** (20 serviços com faixas de incidência, BDI, cronograma de parcelas, PLS por parcela com fotos e emissão em PDF/Word/Excel);
+- **Módulo Obras (Fase 2 — Orçamento e Financeiro)**: planilha orçamentária com quantitativos, preços unitários, BDI e **curva ABC**; importação CSV/Excel; referências CUB/SINAPI; integração com o cronograma (sincronizar etapas) e com a CEF; **aditivos e reajustes** (valor/prazo); **lançamentos financeiros** (despesas, receitas, pedidos/compras) e **prestação de contas** em PDF/Word/Excel;
 - **cálculo automático** por fatores ou por regressão linear (OLS);
 - **busca de modelos** (combinações de variáveis × linear/semilog/log-log, ordenadas por R² ajustado) e **pressupostos estatísticos** (Shapiro-Wilk, Jarque-Bera, Breusch-Pagan, White, correlação/VIF, resíduos > 2σ, Cook, sinais esperados);
 - **gráficos automáticos no laudo** (qh por comparável, boxplot, observado × previsto, resíduos padronizados);
@@ -76,9 +77,11 @@ No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 | `modules/plataforma.js` | Módulos Dashboard, Clientes, Imóveis, Obras, Documentos e Configurações. |
 | `modules/obras.js` | Módulo Obras (Fase 1): cronograma/curva S, RDO offline com fotos GPS, medições, relatórios e portal do cliente. |
 | `modules/cef.js` | Módulo CEF (Caixa): PCI (Proposta de Construção Individual) + PLS (Planilha de Levantamento de Serviços), custos/incidências, cronograma CEF e emissão em PDF/Word/Excel. |
+| `modules/orcamento.js` | Obras Fase 2: orçamento (planilha, BDI, curva ABC, importação CSV/Excel, CUB/SINAPI), aditivos, lançamentos financeiros e prestação de contas. |
 | `supabase/plataforma.sql` | Script SQL para criar as tabelas `clientes`, `imoveis`, `obras`, `documentos` no Supabase (com RLS para autenticados). |
 | `supabase/obras.sql` | Script SQL para criar as tabelas `obras_etapas`, `obras_rdo` e `obras_medicoes` no Supabase (com RLS). |
 | `supabase/cef.sql` | Script SQL para criar a tabela `obras_cef` (dados PCI/PLS por obra, JSONB, com RLS). |
+| `supabase/orcamento.sql` | Script SQL para criar as tabelas `obras_orcamento`, `obras_aditivos` e `obras_lancamentos` (Fase 2, com RLS). |
 | `scripts/atualizar-indices.mjs` | Busca os índices no BCB, o CUB no Sinduscon-MG e o SINAPI no IBGE e regrava `indices.json`. |
 | `.github/workflows/atualizar-indices.yml` | Executa o script semanalmente (segunda-feira) e commita `indices.json` se houver mudança. |
 | `server.js` | Servidor Node.js opcional (modo local/legado), com laudos, solicitações, comparáveis e usuários em `data/`. |
@@ -454,3 +457,39 @@ As entidades usam o endpoint `/api/cef` (`data/cef.json` no modo local; tabela `
 - Sugestão de cronograma: 10 parcelas entre 12/2026 e 06/2027, soma 100,00%, todas ≤ 15% e última 7,52% (≥ 5%).
 - PLS nº 1 (fundação 100%, estrutura 100%, acabamentos 50%): físico CEF 85,0%, medido R$ 270.300,00, saldo R$ 47.700,00. PLS nº 2 (acabamentos 100%): medido R$ 47.700,00, acumulado R$ 318.000,00, saldo R$ 0,00, físico 100%.
 - Emissões: PCI e PLS em PDF (impressão), Word (.doc) e Excel (.xls) gerados; registro sincronizado em `/api/cef`.
+
+---
+
+## 18. Módulo Obras — Fase 2: Orçamento e Financeiro
+
+Novas abas dentro do acompanhamento de cada obra: **Orçamento** e **Financeiro**.
+
+### Orçamento
+- **Planilha orçamentária**: itens com descrição, código/referência (SINAPI, composição), categoria (20 grupos alinhados aos serviços da PCI/CEF), unidade, quantidade, preço unitário, total e % do custo; **BDI (%)** editável (salvo na obra) com total com BDI; comparação com o contrato atualizado (aditivos aprovados).
+- **Curva ABC**: itens ordenados por valor, % individual e acumulado, classes **A** (até 80% do custo), **B** (até 95%) e **C** (demais), com totais por classe.
+- **Resumos**: por categoria e por etapa do cronograma (itens vinculados × valor da etapa, com situação sincronizado/diferente).
+- **Importação**: modal para colar do Excel (tabulação) ou carregar CSV, com cabeçalho reconhecido por sinônimos (Descrição, Categoria, Etapa, Código, Unidade, Quantidade, Preço unitário, Total) ou ordem padrão `Descrição; Unidade; Quantidade; Preço unitário; Categoria; Etapa; Código`; números no formato brasileiro; prévia de itens reconhecidos e total antes de importar.
+- **Referências CUB / SINAPI**: lê `indices.json` (CUB Sinduscon-MG e SINAPI/IBGE do mês), mostra o valor por m² e o total para a área construída do imóvel, com botão “Adicionar como item” preenchendo o cadastro.
+- **Integração com o cronograma**: “Gerar pelas etapas do cronograma” cria itens para etapas ainda sem itens vinculados; “Sincronizar valores das etapas” recalcula valor e peso (%) das etapas a partir dos itens vinculados (etapas sem itens mantêm o valor); “Criar etapas pelas categorias” gera o cronograma inicial a partir das categorias do orçamento (quando a obra ainda não tem etapas) e vincula os itens.
+- **Integração com a CEF**: na aba CEF (Caixa), o botão **“Sugerir custos pelo orçamento”** agrupa os itens do orçamento pelos 20 grupos da PCI.
+- **Emissão**: PDF (impressão), Word (.doc) e Excel (.xls) com resumo, planilha, curva ABC e resumos por categoria/etapa.
+
+### Financeiro
+- **Aditivos e reajustes**: número, tipo (aditivo de valor, de prazo, misto, reajuste, supressão), data, valor (negativo para supressão), dias de prorrogação e status (aprovado, em análise, reprovado). Somente os **aprovados** alteram o contrato atualizado e o prazo; o topo da obra mostra o valor contratado atualizado e o novo prazo.
+- **Lançamentos financeiros**: despesas e receitas com data, categoria (material, mão de obra, equipamento, serviços terceirizados, taxas, administração, outros / recebimento de medição, adiantamento, outros), descrição, valor, status (**pago/recebido**, **a pagar/a receber**, **pedido (compra)** ou **cancelado**), forma de pagamento, fornecedor/cliente, documento (NF/recibo/pedido) e vínculo opcional à etapa do cronograma; filtro por despesas/receitas.
+- **Resumo**: contrato atualizado, recebido, a receber, despesas pagas, a pagar, pedidos/compras em aberto, saldo em caixa (recebido − pago) e resultado previsto; **orçamento × realizado** (com BDI) com % consumido, saldo orçamentário e comparação por etapa; **medições × recebimentos**; **despesas por categoria**.
+- **Prestação de contas**: PDF (impressão), Word (.doc) e Excel (.xls) com identificação, resumo financeiro, aditivos, despesas por categoria e lançamentos.
+- **Relatório de acompanhamento**: as seções 6 (Orçamento) e 7 (Financeiro) são incluídas automaticamente no relatório da obra (PDF e Word) quando houver orçamento/aditivos/lançamentos.
+
+As entidades usam os endpoints `/api/orcamento`, `/api/aditivos` e `/api/lancamentos` (`data/orcamento.json`, `data/aditivos.json`, `data/lancamentos.json` no modo local; tabelas `obras_orcamento`, `obras_aditivos` e `obras_lancamentos` no Supabase — aplicar `supabase/orcamento.sql`). Excluir uma obra remove também esses registros.
+
+### Testes da Fase 2
+- Obra de teste R$ 400.000 (etapas Fundação 20% / R$ 80.000, Estrutura 35% / R$ 140.000, Alvenaria 15% / R$ 60.000, Acabamento 30% / R$ 120.000).
+- Importação de planilha com 7 itens (Fundação, Estrutura, Alvenaria, Revestimento interno, Pintura, Pisos, Instalações elétricas): custo direto R$ 107.840,00; BDI 12% → total R$ 120.780,80; curva ABC A=5 itens (81,2%), B=2, C=0.
+- Sincronização do cronograma: Fundação R$ 10.200,00 (6,0%), Estrutura R$ 23.400,00 (13,8%), Alvenaria R$ 15.950,00 (9,4%), Acabamento mantido R$ 120.000,00 (70,8%) — pesos somam 100%.
+- CEF: “Sugerir custos pelo orçamento” → grupos 2, 3, 4, 9, 12, 13 e 15 com R$ 10.200 / 23.400 / 15.950 / 15.960 / 10.080 / 14.250 / 18.000 (total R$ 107.840,00).
+- Aditivos: valor +R$ 25.000 e prazo +30 dias aprovados (reajuste de R$ 9.000 em análise ignorado) → contrato R$ 425.000,00 e prazo 30/10/2027.
+- Lançamentos: recebido R$ 80.000, a receber R$ 60.000; despesas pagas R$ 32.000, a pagar R$ 18.000, pedidos R$ 22.000 (cancelada ignorada); saldo em caixa R$ 48.000, resultado previsto R$ 68.000; consumido do orçamento 59,6%; despesas por categoria Material 75% / Mão de obra 25%.
+- Importação sem cabeçalho (2 itens, R$ 4.700,00) e criação de etapas pelas categorias (Pintura 63,8% / Esquadrias 36,2%) conferidas; “Gerar pelas etapas” criou o item Acabamento vinculado à etapa.
+- Emissões: orçamento, prestação de contas e relatório de acompanhamento em PDF (impressão), Word e Excel gerados; filtros de lançamentos (2 receitas / 5 despesas) conferidos.
+- Supabase: `supabase/orcamento.sql` aplicado; CRUD autenticado OK em `obras_orcamento`, `obras_aditivos` e `obras_lancamentos` (201/200/204); anon bloqueado (401).
