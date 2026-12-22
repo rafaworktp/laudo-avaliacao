@@ -1,11 +1,11 @@
 /* Service worker do LaudoAvaliacao — PWA com cache offline do app.
    Estratégia: rede primeiro para o mesmo domínio (sempre atualizado quando online),
    cache como reserva quando offline. APIs externas e /api/ passam direto. */
-const CACHE = 'laudo-avaliacao-v11';
+const CACHE = 'laudo-avaliacao-v12';
 const ASSETS = [
   './', './index.html', './cliente.html', './portal.html', './app.js', './config.js',
-  './core/plataforma.js', './modules/plataforma.js', './modules/tarefas.js', './modules/portal.js', './modules/obras.js', './modules/orcamento.js', './modules/cef.js',
-  './modules/vistorias.js', './modules/escritorio.js', './modules/metodos.js',
+  './core/plataforma.js', './modules/plataforma.js', './modules/tarefas.js', './modules/portal.js', './modules/obras.js', './modules/qualidade.js', './modules/compras.js', './modules/orcamento.js', './modules/cef.js',
+  './modules/vistorias.js', './modules/escritorio.js', './modules/metodos.js', './modules/referenciais.js',
   './logo.png', './icon-192.png', './icon-512.png', './indices.json', './manifest.webmanifest'
 ];
 

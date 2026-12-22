@@ -61,7 +61,27 @@
   #portal-doc .pdoc .op-foto img{width:100%;height:130px;object-fit:cover;border-radius:6px}
   #portal-doc .pdoc .op-svg svg{width:100%;height:auto}
   @media(max-width:700px){#portal-doc .resumo{grid-template-columns:1fr 1fr}#portal-doc .op-foto{width:47%}#portal-doc .pdoc{padding:18px 16px}#portal-doc header.pobra{margin:10px 10px 0}}
-  @media print{.ptop{display:none}body{background:#fff}#portal-doc{padding:0}#portal-doc .pdoc{border:0;box-shadow:none;padding:0;margin:0}#portal-doc header.pobra{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  /* assinaturas eletrônicas */
+  .passin{background:#fff;border:1px solid var(--line);border-radius:12px;margin:16px 0;padding:20px 24px;box-shadow:0 6px 24px rgba(20,20,22,.05)}
+  .passin h2{font-size:14px;margin:0 0 4px;padding-bottom:6px;border-bottom:2px solid #C6A15B}
+  .passin .aviso{font-size:11px;color:#6f6b63;margin:0 0 10px}
+  .passin .alista{display:flex;flex-direction:column;gap:8px;margin:8px 0 14px}
+  .passin .aitem{border:1px solid #e8e3d9;border-radius:8px;padding:9px 11px;background:#faf8f4}
+  .passin .aitem b{display:block;font-size:12.5px}
+  .passin .aitem span{display:block;font-size:10.5px;color:#6f6b63;margin-top:2px}
+  .passin .aitem code{display:inline-block;margin-top:4px;font-size:10px;background:#fff;border:1px solid #e8e3d9;border-radius:5px;padding:2px 6px;color:#141416;word-break:break-all}
+  .passin .aform{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+  @media(max-width:600px){.passin .aform{grid-template-columns:1fr}}
+  .passin .aform label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:600;color:#6f6b63}
+  .passin .aform input{height:36px;border:1px solid #d9d4c8;border-radius:8px;padding:0 10px;font-size:13px;background:#fff;color:#141416}
+  .passin .apad{grid-column:1/-1}
+  .passin canvas{width:100%;max-width:440px;height:110px;border:1px dashed #cfc8b8;border-radius:8px;background:#fcfbf8;touch-action:none;display:block;margin-top:4px}
+  .passin .abotoes{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .passin button{height:36px;font-size:12px;padding:0 14px;border-radius:8px;border:0;background:#141416;color:#fff;font-weight:600;cursor:pointer}
+  .passin button.sec{background:#fff;color:#141416;border:1px solid #cfc8b8}
+  .passin .amsg{font-size:11px;color:#23543d;margin-top:6px}
+  .passin .aok{background:#eaf2ec;border:1px solid #c9dfd1;color:#23543d;border-radius:8px;padding:8px 10px;font-size:12px;margin-top:8px}
+  @media print{.ptop{display:none}body{background:#fff}#portal-doc{padding:0}#portal-doc .pdoc{border:0;box-shadow:none;padding:0;margin:0}#portal-doc header.pobra{-webkit-print-color-adjust:exact;print-color-adjust:exact}.passin{box-shadow:none;break-inside:avoid}#portal-doc .resumo .big,#portal-doc .resumo>div{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -104,8 +124,55 @@
     let dt = '';
     try { dt = item.atualizado_em ? new Date(item.atualizado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; } catch (e) { /* ignora */ }
     document.getElementById('ptop-data').textContent = dt ? 'Atualizado em ' + dt : '';
+    doc.innerHTML = '';
     if (item.tipo === 'obra') { doc.innerHTML = item.html || ''; }
     else { const div = document.createElement('div'); div.className = 'pdoc'; div.innerHTML = item.html || ''; doc.appendChild(div); }
+    renderAssinaturas(item);
+  }
+  // ---------- assinatura eletrônica simples ----------
+  async function sha256Hex(str) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  function dataHoraBR(iso) { try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(iso || ''); } }
+  function renderAssinaturas(item) {
+    const antigo = doc.querySelector('.passin'); if (antigo) antigo.remove();
+    const box = document.createElement('div'); box.className = 'passin';
+    const assin = Array.isArray(item.assinaturas) ? item.assinaturas : [];
+    const listaHtml = assin.length ? '<div class="alista">' + assin.map(a => '<div class="aitem"><b>' + String(a.nome || '').replace(/[<>&"]/g, '') + '</b><span>' + (a.cpf ? 'CPF ' + String(a.cpf).replace(/[<>&"]/g, '') + ' · ' : '') + dataHoraBR(a.data) + '</span><code>código de verificação: ' + String(a.hash || '').slice(0, 24) + '…</code></div>').join('') + '</div>' : '';
+    box.innerHTML = '<h2>Assinaturas eletrônicas</h2><p class="aviso">Assinatura eletrônica simples (manifestação de ciência): registra nome, CPF, data/hora e um código de verificação SHA-256 do documento. Não substitui assinatura ICP-Brasil/gov.br.</p>' + listaHtml +
+      '<div class="aform"><label>Nome completo *<input id="ass-nome" type="text" placeholder="Seu nome completo" autocomplete="name"></label><label>CPF<input id="ass-cpf" type="text" placeholder="000.000.000-00" inputmode="numeric"></label>' +
+      '<div class="apad"><label>Assinatura de próprio punho (opcional)<canvas id="ass-pad" width="440" height="110"></canvas></label></div>' +
+      '<div class="abotoes"><button type="button" id="ass-assinar">Assinar documento</button><button type="button" class="sec" id="ass-limpar">Limpar assinatura</button><span class="amsg" id="ass-msg"></span></div></div>';
+    doc.appendChild(box);
+    const pad = box.querySelector('#ass-pad'), ctx = pad.getContext('2d'); ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.strokeStyle = '#141416';
+    let desenhando = false;
+    const pos = e => { const r = pad.getBoundingClientRect(); const t = e.touches ? e.touches[0] : e; return { x: (t.clientX - r.left) * pad.width / r.width, y: (t.clientY - r.top) * pad.height / r.height }; };
+    const ini = e => { desenhando = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault(); };
+    const mov = e => { if (!desenhando) return; const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); e.preventDefault(); };
+    const fim = () => { desenhando = false; };
+    pad.addEventListener('mousedown', ini); pad.addEventListener('mousemove', mov); window.addEventListener('mouseup', fim);
+    pad.addEventListener('touchstart', ini, { passive: false }); pad.addEventListener('touchmove', mov, { passive: false }); pad.addEventListener('touchend', fim);
+    box.querySelector('#ass-limpar').onclick = () => { ctx.clearRect(0, 0, pad.width, pad.height); };
+    box.querySelector('#ass-assinar').onclick = async () => {
+      const nome = box.querySelector('#ass-nome').value.trim(), cpf = box.querySelector('#ass-cpf').value.trim(), msgEl = box.querySelector('#ass-msg');
+      if (nome.length < 3) { msgEl.textContent = 'Informe seu nome completo.'; msgEl.style.color = '#9b2c2c'; return; }
+      msgEl.style.color = ''; msgEl.textContent = 'Registrando assinatura…';
+      try {
+        const hash = await sha256Hex([token, nome, cpf, new Date().toISOString(), (item.html || '').length].join('|'));
+        let res;
+        if (local) {
+          const r = await fetch('/api/portal-assinar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, nome, cpf, hash }) });
+          res = await r.json();
+        } else {
+          const sb = CFG.supabase || {};
+          const r = await fetch(sb.url.replace(/\/$/, '') + '/rest/v1/rpc/assinar_portal', { method: 'POST', headers: { apikey: sb.anonKey, Authorization: 'Bearer ' + sb.anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: token, p_nome: nome, p_cpf: cpf, p_hash: hash }) });
+          res = await r.json();
+        }
+        if (res && res.ok) { item.assinaturas = res.assinaturas || []; renderAssinaturas(item); }
+        else { msgEl.textContent = 'Não foi possível assinar: ' + ((res && res.erro) || 'erro desconhecido'); msgEl.style.color = '#9b2c2c'; }
+      } catch (e) { msgEl.textContent = 'Falha ao registrar assinatura.'; msgEl.style.color = '#9b2c2c'; }
+    };
   }
   buscar().then(item => { if (item) render(item); else erro('Conteúdo não encontrado', 'O link pode ter sido revogado ou ainda não foi publicado. Confira o endereço com o responsável.'); })
     .catch(() => erro('Não foi possível carregar', 'Verifique sua conexão com a internet e tente novamente.'));

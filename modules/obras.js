@@ -302,7 +302,7 @@
         if (b.dataset.del) {
           const o = lista.find(x => x.id === b.dataset.del);
           if (!confirm('Excluir a obra ' + (o ? o.nome : '') + ' e seus registros (etapas, RDO, medições, CEF, orçamento e financeiro)?')) return;
-          for (const ent of ['etapas', 'rdo', 'medicoes', 'cef', 'orcamento', 'aditivos', 'lancamentos', 'tarefas']) {
+          for (const ent of ['etapas', 'rdo', 'medicoes', 'cef', 'orcamento', 'aditivos', 'lancamentos', 'tarefas', 'fvs', 'nc', 'compras', 'estoque']) {
             const deps = (await P.listar(ent)).lista.filter(x => x.obra_id === b.dataset.del);
             for (const d of deps) await P.excluir(ent, d.id);
           }
@@ -335,7 +335,7 @@
   // ---------- detalhe da obra ----------
   async function renderObraDetalhe(sec) {
     sec.innerHTML = '<div class="page-head"><div><span class="page-kicker">Obras</span><h1>Carregando obra…</h1></div></div>';
-    const [obrasR, cli, imv, etapasR, rdoR, medR, orcR, adtR, lctR, tarR] = await Promise.all([P.listar('obras'), P.listar('clientes'), P.listar('imoveis'), P.listar('etapas'), P.listar('rdo'), P.listar('medicoes'), P.listar('orcamento'), P.listar('aditivos'), P.listar('lancamentos'), P.listar('tarefas')]);
+    const [obrasR, cli, imv, etapasR, rdoR, medR, orcR, adtR, lctR, tarR, fvsR, ncR, cmpR, estR] = await Promise.all([P.listar('obras'), P.listar('clientes'), P.listar('imoveis'), P.listar('etapas'), P.listar('rdo'), P.listar('medicoes'), P.listar('orcamento'), P.listar('aditivos'), P.listar('lancamentos'), P.listar('tarefas'), P.listar('fvs'), P.listar('nc'), P.listar('compras'), P.listar('estoque')]);
     const obra = obrasR.lista.find(o => o.id === obraAtual);
     if (!obra) { obraAtual = null; return renderObras(); }
     const ctx = {
@@ -348,7 +348,11 @@
       orcamento: orcR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => nnum(a.ordem) - nnum(b.ordem) || String(a.descricao || '').localeCompare(String(b.descricao || ''))),
       aditivos: adtR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => nnum(a.numero) - nnum(b.numero)),
       lancamentos: lctR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))),
-      tarefas: tarR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(a.prazo || '9999-99-99').localeCompare(String(b.prazo || '9999-99-99')))
+      tarefas: tarR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(a.prazo || '9999-99-99').localeCompare(String(b.prazo || '9999-99-99'))),
+      fvs: fvsR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))),
+      nc: ncR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(a.prazo || '9999-99-99').localeCompare(String(b.prazo || '9999-99-99'))),
+      compras: cmpR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))),
+      estoque: estR.lista.filter(x => x.obra_id === obra.id).sort((a, b) => String(a.descricao || '').localeCompare(String(b.descricao || ''), 'pt-BR'))
     };
     ctx.resumo = calcResumo(ctx.etapas, obra);
     ctx.contrato = calcContrato(obra, ctx.aditivos, ctx.resumo.baseValor);
@@ -366,7 +370,7 @@
         '<div class="stat"><div class="stat-label">Valor medido</div><div class="stat-value" style="font-size:19px">' + (res.valorMedido > 0 ? fmtBRL(res.valorMedido) : '—') + '</div><div class="stat-note">saldo: ' + (ctx.contrato.atualizado > 0 ? fmtBRL(res.saldo) : '—') + '</div></div>' +
         '<div class="stat"><div class="stat-label">Status / prazo</div><div class="stat-value" style="font-size:16px">' + esc(obra.status || 'Planejamento') + '</div><div class="stat-note">' + esc([obra.data_inicio ? dataBR(obra.data_inicio) : '', (ctx.contrato.prazoAtualizado || obra.data_fim) ? dataBR(ctx.contrato.prazoAtualizado || obra.data_fim) : '', ctx.contrato.aditivosDias ? (ctx.contrato.aditivosDias > 0 ? '+' : '') + ctx.contrato.aditivosDias + ' dia(s) de aditivo' : '', dias !== null ? (dias >= 0 ? dias + ' dia(s) restante(s)' : Math.abs(dias) + ' dia(s) em atraso') : ''].filter(Boolean).join(' → ') || '—') + '</div></div>' +
       '</div>' +
-      '<div class="obr-tabs" id="obr-tabs"><button type="button" data-aba="cronograma" class="' + (abaAtual === 'cronograma' ? 'ativa' : '') + '">Cronograma</button><button type="button" data-aba="orcamento" class="' + (abaAtual === 'orcamento' ? 'ativa' : '') + '">Orçamento' + (ctx.orcamento.length ? ' (' + ctx.orcamento.length + ')' : '') + '</button><button type="button" data-aba="rdo" class="' + (abaAtual === 'rdo' ? 'ativa' : '') + '">Diário de obra (' + ctx.rdos.length + ')</button><button type="button" data-aba="medicoes" class="' + (abaAtual === 'medicoes' ? 'ativa' : '') + '">Medições (' + ctx.medicoes.length + ')</button><button type="button" data-aba="tarefas" class="' + (abaAtual === 'tarefas' ? 'ativa' : '') + '">Tarefas' + (ctx.tarefas.length ? ' (' + ctx.tarefas.length + ')' : '') + '</button><button type="button" data-aba="financeiro" class="' + (abaAtual === 'financeiro' ? 'ativa' : '') + '">Financeiro</button><button type="button" data-aba="cef" class="' + (abaAtual === 'cef' ? 'ativa' : '') + '">CEF (Caixa)</button><button type="button" data-aba="relatorios" class="' + (abaAtual === 'relatorios' ? 'ativa' : '') + '">Relatórios</button></div>' +
+      '<div class="obr-tabs" id="obr-tabs"><button type="button" data-aba="cronograma" class="' + (abaAtual === 'cronograma' ? 'ativa' : '') + '">Cronograma</button><button type="button" data-aba="orcamento" class="' + (abaAtual === 'orcamento' ? 'ativa' : '') + '">Orçamento' + (ctx.orcamento.length ? ' (' + ctx.orcamento.length + ')' : '') + '</button><button type="button" data-aba="rdo" class="' + (abaAtual === 'rdo' ? 'ativa' : '') + '">Diário de obra (' + ctx.rdos.length + ')</button><button type="button" data-aba="medicoes" class="' + (abaAtual === 'medicoes' ? 'ativa' : '') + '">Medições (' + ctx.medicoes.length + ')</button><button type="button" data-aba="tarefas" class="' + (abaAtual === 'tarefas' ? 'ativa' : '') + '">Tarefas' + (ctx.tarefas.length ? ' (' + ctx.tarefas.length + ')' : '') + '</button><button type="button" data-aba="qualidade" class="' + (abaAtual === 'qualidade' ? 'ativa' : '') + '">Qualidade' + ((ctx.fvs.length + ctx.nc.length) ? ' (' + (ctx.fvs.length + ctx.nc.length) + ')' : '') + '</button><button type="button" data-aba="compras" class="' + (abaAtual === 'compras' ? 'ativa' : '') + '">Compras' + (ctx.compras.length ? ' (' + ctx.compras.length + ')' : '') + '</button><button type="button" data-aba="financeiro" class="' + (abaAtual === 'financeiro' ? 'ativa' : '') + '">Financeiro</button><button type="button" data-aba="cef" class="' + (abaAtual === 'cef' ? 'ativa' : '') + '">CEF (Caixa)</button><button type="button" data-aba="relatorios" class="' + (abaAtual === 'relatorios' ? 'ativa' : '') + '">Relatórios</button></div>' +
       '<div id="obr-aba"></div>';
     sec.querySelector('#obr-voltar').onclick = () => { obraAtual = null; renderObras(); };
     sec.querySelector('#obr-editar').onclick = () => abrirObraModal(obra);
@@ -380,6 +384,8 @@
     if (abaAtual === 'rdo') return renderAbaRdo(box, ctx);
     if (abaAtual === 'medicoes') return renderAbaMedicoes(box, ctx);
     if (abaAtual === 'tarefas') { if (window.TarefasModulo) return window.TarefasModulo.renderAba(box, ctx); return; }
+    if (abaAtual === 'qualidade') { if (window.QualidadeModulo) return window.QualidadeModulo.renderAba(box, ctx); return; }
+    if (abaAtual === 'compras') { if (window.ComprasModulo) return window.ComprasModulo.renderAba(box, ctx); return; }
     if (abaAtual === 'orcamento') { if (window.ObrasFin) return window.ObrasFin.renderOrcamento(box, ctx); return; }
     if (abaAtual === 'financeiro') { if (window.ObrasFin) return window.ObrasFin.renderFinanceiro(box, ctx); return; }
     if (abaAtual === 'cef') { if (window.CefModulo) return window.CefModulo.renderAba(box, ctx); return; }

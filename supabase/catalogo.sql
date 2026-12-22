@@ -20,6 +20,7 @@ create table if not exists public.obras_catalogo (
 );
 
 alter table public.obras_catalogo enable row level security;
+alter table public.obras_catalogo add column if not exists insumos jsonb not null default '[]'::jsonb;
 
 drop policy if exists "authenticated_all" on public.obras_catalogo;
 create policy "authenticated_all" on public.obras_catalogo for all to authenticated using (true) with check (true);

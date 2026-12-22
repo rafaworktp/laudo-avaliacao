@@ -158,6 +158,27 @@
   const recarregar = () => { try { if (window.PlataformaViews && typeof window.PlataformaViews.vistorias === 'function') window.PlataformaViews.vistorias(); } catch (e) { /* ignora */ } };
   const gutDe = p => { const g = nnum(p.g), u = nnum(p.u), t = nnum(p.t); return (g > 0 && u > 0 && t > 0) ? g * u * t : (nnum(p.gut) || 0); };
 
+  // ---------- assistente técnico de patologias (base local por palavras-chave) ----------
+  const normTxt = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const KB_PATOLOGIAS = [
+    { re: /corrosao|ferrugem|armadura|oxidac/, descricao: 'Corrosão de armadura com manchas de oxidação e/ou lascamento do concreto de cobrimento, comprometendo a seção da armadura e a durabilidade do elemento.', causa: 'Cobrimento insuficiente, umidade/infiltração e carbonatação do concreto.', recomendacao: 'Remover o concreto degradado até a armadura sadia, tratar a armadura (limpeza e inibidor de corrosão), recompor com argamassa de reparo estrutural e restabelecer a proteção superficial. Avaliar necessidade de reforço estrutural.', classificacao: 'Anomalia', origem: 'Endógena', prioridade: 'Prioridade 1', severidade: 'Alta' },
+    { re: /fissura|trinca|rachadura|fenda/, descricao: 'Fissura/trinca em elemento construtivo, com abertura e extensão a confirmar em campo; verificar se é ativa (movimentação) ou estabilizada.', causa: 'Retração de materiais, movimentação estrutural, recalque diferencial ou falha de execução.', recomendacao: 'Monitorar a abertura com fissurômetro; investigar causa estrutural quando ativa; reparar após estabilização com tratamento adequado (selante flexível, costura/grampeamento se ativa).', classificacao: 'Anomalia', origem: 'Endógena', prioridade: 'Prioridade 2', severidade: 'Média' },
+    { re: /infiltra|vazamento|umidade|mofo|bolor|goteira/, descricao: 'Manifestação de infiltração/umidade com manchas, bolor e/ou degradação de revestimentos, indicando falha de estanqueidade.', causa: 'Falha de impermeabilização, vedação de esquadrias, calhas/rufos, tubulações ou caimentos inadequados.', recomendacao: 'Identificar e corrigir a origem (impermeabilização, calhas, tubulações, rejuntes), aguardar a secagem e recuperar revestimento e pintura; verificar reincidência após período de chuvas.', classificacao: 'Anomalia', origem: 'Exógena', prioridade: 'Prioridade 2', severidade: 'Média' },
+    { re: /descolamento|desplacamento|bolha|empolamento|reboco|revestimento|azulejo/, descricao: 'Descolamento/empolamento de revestimento com perda de aderência, risco de desplacamento e queda de placas.', causa: 'Umidade, execução inadequada (base sem tratamento/limpeza), envelhecimento ou movimentação do substrato.', recomendacao: 'Remover os trechos comprometidos, tratar a base, refazer o revestimento com técnica adequada e verificar a origem da umidade antes do reparo.', classificacao: 'Anomalia', origem: 'Endógena', prioridade: 'Prioridade 2', severidade: 'Média' },
+    { re: /pintura|descasc|mancha/, descricao: 'Degradação da pintura com descascamento, manchas e/ou mofo, comprometendo a proteção e o acabamento.', causa: 'Umidade, envelhecimento natural, preparo inadequado da superfície ou tinta de baixa qualidade.', recomendacao: 'Corrigir a causa (umidade), lixar/remover partes soltas, aplicar fundo preparador e repintar com tinta adequada.', classificacao: 'Anomalia', origem: 'Endógena', prioridade: 'Prioridade 3', severidade: 'Baixa' },
+    { re: /piso|soleira|rodape|ceramic|porcelanato|contrapiso|desnivel/, descricao: 'Anomalia em piso/revestimento de piso com peças soltas, trincadas ou desnível, podendo causar acidentes e acúmulo de água.', causa: 'Falha de assentamento, base desnivelada, movimentação ou umidade ascendente.', recomendacao: 'Verificar caimentos e caixa de inspeção; substituir peças comprometidas, refazer rejunte e corrigir a base quando necessário.', classificacao: 'Anomalia', origem: 'Endógena', prioridade: 'Prioridade 3', severidade: 'Baixa' },
+    { re: /telha|calha|rufo|cobertura|telhad|madeiramento/, descricao: 'Anomalia na cobertura (telhas deslocadas/quebradas, calhas/rufos obstruídos ou madeiramento comprometido), com risco de vazamentos.', causa: 'Falta de manutenção, fixação inadequada, obstrução de calhas ou deterioração do madeiramento.', recomendacao: 'Substituir telhas danificadas, refazer fixações e vedação de rufos, limpar calhas e tratar/substituir o madeiramento comprometido; testar estanqueidade.', classificacao: 'Anomalia', origem: 'Funcional', prioridade: 'Prioridade 2', severidade: 'Média' },
+    { re: /porta|janela|esquadria|ferragem|batente|dobradic/, descricao: 'Anomalia em esquadria (porta/janela) com desalinhamento, emperramento, ferragens danificadas ou falha de vedação.', causa: 'Desgaste natural, fixação inadequada, movimentação da estrutura ou falta de regulagem.', recomendacao: 'Regular as ferragens, substituir componentes danificados, corrigir a fixação e renovar a vedação (silicone/borrachas).', classificacao: 'Anomalia', origem: 'Funcional', prioridade: 'Prioridade 3', severidade: 'Baixa' },
+    { re: /eletric|tomada|disjuntor|fiacao|quadro|curto|choque/, descricao: 'Irregularidade em instalação elétrica (quadro, disjuntores, fiação ou tomadas), com risco à segurança dos usuários.', causa: 'Instalação inadequada, sobrecarga, ausência de aterramento/DR ou envelhecimento dos materiais.', recomendacao: 'Isolar a área e acionar eletricista habilitado; revisar quadro, aterramento, DR/DPS e bitolas conforme NBR 5410; refazer conexões e identificar circuitos.', classificacao: 'Falha', origem: 'Uso / operação / manutenção', prioridade: 'Prioridade 1', severidade: 'Crítica' },
+    { re: /hidraulic|agua|caixa d|reservat|bomba|registro|torneira|esgoto/, descricao: 'Anomalia em instalação hidrossanitária (vazamentos, reservatório ou bomba) com perda de água e risco de infiltração.', causa: 'Desgaste de componentes, falta de manutenção, falha de vedação ou pressão excessiva.', recomendacao: 'Estancar o vazamento, revisar registros/conexões e reservatório, testar bomba e verificar a estanqueidade do sistema.', classificacao: 'Falha', origem: 'Uso / operação / manutenção', prioridade: 'Prioridade 2', severidade: 'Média' },
+    { re: /estrutur|viga|pilar|laje|flecha|recalque|abatimento/, descricao: 'Anomalia estrutural (viga, pilar ou laje) com fissuras, flechas ou sinais de recalque, demandando avaliação técnica detalhada.', causa: 'Sobrecarga, recalque de fundação, falha de execução/projeto ou deterioração.', recomendacao: 'Interditar a área se houver risco; realizar inspeção estrutural detalhada, ensaios e projeto de reforço/reparo por profissional habilitado.', classificacao: 'Anomalia', origem: 'Endógena', prioridade: 'Prioridade 1', severidade: 'Alta' }
+  ];
+  function sugerirPatologia(texto) {
+    const t = normTxt(texto);
+    for (const k of KB_PATOLOGIAS) if (k.re.test(t)) return k;
+    return { descricao: 'Registro técnico da anomalia constatada em vistoria, com localização, extensão e características a detalhar conforme observação de campo.', causa: 'A confirmar em avaliação técnica complementar.', recomendacao: 'Avaliar a causa e a extensão, programar reparo conforme orientação técnica e monitorar a evolução.', classificacao: 'Anomalia', origem: '', prioridade: 'Prioridade 3', severidade: 'Baixa' };
+  }
+
   // ---------- fotos (redução + carimbo + GPS) ----------
   const fotoMeta = f => {
     const p = [];
@@ -289,11 +310,12 @@
   // ---------- detalhe ----------
   async function renderDetalhe(sec) {
     sec.innerHTML = '<div class="page-head"><div><span class="page-kicker">Vistorias</span><h1>Carregando vistoria…</h1></div></div>';
-    const [res, cli, imv, obr, tarR] = await Promise.all([P.listar('vistorias'), P.listar('clientes'), P.listar('imoveis'), P.listar('obras'), P.listar('tarefas')]);
+    const [res, cli, imv, obr, tarR, manR] = await Promise.all([P.listar('vistorias'), P.listar('clientes'), P.listar('imoveis'), P.listar('obras'), P.listar('tarefas'), P.listar('manutencao')]);
     const v = res.lista.find(x => x.id === vistoriaAtual);
     if (!v) { vistoriaAtual = null; return renderVistorias(); }
     const ctx = { v, cliente: cli.lista.find(c => c.id === v.cliente_id), imovel: imv.lista.find(i => i.id === v.imovel_id), obra: obr.lista.find(o => o.id === v.obra_id) };
     ctx.tarefasVst = (tarR.lista || []).filter(t => t.vistoria_id === v.id).sort((a, b) => String(a.prazo || '9999-99-99').localeCompare(String(b.prazo || '9999-99-99')));
+    ctx.manutencao = (manR.lista || []).filter(m => m.vistoria_id === v.id).sort((a, b) => String(a.proxima_execucao || '9999-99-99').localeCompare(String(b.proxima_execucao || '9999-99-99')));
     const c = calcVistoria(v);
     const itens = c.itens;
     const nomeItem = id => { const it = itens.find(x => x.id === id); return it ? it.item : ''; };
@@ -354,6 +376,8 @@
 
     // tarefas da vistoria
     html += '<div id="vst-tarefas-box" style="margin-top:12px"></div>';
+    // plano de manutenção (NBR 5674)
+    html += '<div id="vst-manut-box" style="margin-top:12px"></div>';
 
     // parecer + emissão
     html += '<div class="panel" style="margin-top:12px"><div class="panel-toolbar"><strong>Parecer técnico e emissão</strong><span class="panel-count">' + esc(v.parecer || 'Em análise') + '</span></div><div style="padding:14px 16px"><div class="plat-form-grid">' + sel('Parecer', 'vst-parecer', v.parecer || 'Em análise', PARECERES) + '<label>Observações gerais<textarea id="vst-obs" rows="3">' + esc(v.observacoes || '') + '</textarea></label></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="vst-salvar-parecer">Salvar parecer</button><button type="button" class="sec" id="vst-word">Word (.doc)</button><button type="button" class="sec" id="vst-xls">Excel (.xls)</button><button type="button" class="sec" id="vst-print">Imprimir / PDF</button></div></div></div>';
@@ -460,6 +484,8 @@
     };
     const boxTar = sec.querySelector('#vst-tarefas-box');
     if (boxTar && window.TarefasModulo) window.TarefasModulo.renderVistoria(boxTar, ctx);
+    const boxMan = sec.querySelector('#vst-manut-box');
+    if (boxMan && window.QualidadeModulo) window.QualidadeModulo.renderManutencao(boxMan, ctx);
   }
 
   function abrirItemModal(ctx) {
@@ -490,10 +516,22 @@
         sel('Patamar de prioridade', 'f-prio', p.prioridade || '', PRIORIDADES) +
         sel('Gravidade (G)', 'f-g', g0, GUT_OPTS) + sel('Urgência (U)', 'f-u', u0, GUT_OPTS) + sel('Tendência (T)', 'f-t', t0, GUT_OPTS) +
         '<div class="full ajuda" id="f-gut-txt" style="margin-top:-2px">' + esc(gutTxt) + '</div>' +
+        '<div class="full" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="sec" id="f-sugerir">Sugerir texto técnico</button><span class="ajuda">Assistente local: analisa palavras-chave (fissura, infiltração, mofo, corrosão, elétrica…) e sugere descrição, causa provável, recomendação e classificação. Revise antes de salvar.</span></div>' +
         ta('Descrição da patologia *', 'f-desc', p.descricao, 'full') + ta('Recomendação / providência', 'f-rec', p.recomendacao, 'full'),
       depois: m => {
         const calcGut = () => { const g = nnum(val(m, 'f-g')), u = nnum(val(m, 'f-u')), t = nnum(val(m, 'f-t')); const el = m.querySelector('#f-gut-txt'); if (el) el.textContent = (g > 0 && u > 0 && t > 0) ? 'GUT = ' + (g * u * t) + ' (1 a 125) — use como ferramenta auxiliar de priorização' : 'GUT: informe gravidade, urgência e tendência (1 a 5).'; };
         ['f-g', 'f-u', 'f-t'].forEach(id => { const e = m.querySelector('#' + id); if (e) e.addEventListener('change', calcGut); });
+        const btnSug = m.querySelector('#f-sugerir');
+        if (btnSug) btnSug.onclick = () => {
+          const nota = val(m, 'f-desc');
+          const s = sugerirPatologia([val(m, 'f-local'), nota].join(' '));
+          m.querySelector('#f-desc').value = nota.length >= 8 ? (s.descricao + ' Observação de campo: ' + nota) : s.descricao;
+          if (!val(m, 'f-rec')) m.querySelector('#f-rec').value = s.recomendacao + (s.causa ? ' Causa provável: ' + s.causa : '');
+          if (!val(m, 'f-classif')) m.querySelector('#f-classif').value = s.classificacao;
+          if (!val(m, 'f-origem') && s.origem) m.querySelector('#f-origem').value = s.origem;
+          if (!val(m, 'f-prio')) m.querySelector('#f-prio').value = s.prioridade;
+          if (s.severidade) m.querySelector('#f-sev').value = s.severidade;
+        };
       },
       salvar: async m => {
         const local = val(m, 'f-local'), desc = val(m, 'f-desc');
@@ -553,6 +591,7 @@
       h += '<table><thead><tr><th>Prioridade</th><th>Local / descrição</th><th>GUT</th><th>Recomendação</th></tr></thead><tbody>' + listaP.map(p => '<tr><td>' + esc(p.prioridade || 'Não classificada') + '</td><td>' + esc(p.local || '') + ' — ' + esc(p.descricao || '') + '</td><td>' + (gutDe(p) ? String(gutDe(p)) : '—') + '</td><td>' + esc(p.recomendacao || '') + '</td></tr>').join('') + '</tbody></table><p class="op-meta">Prioridade 1: risco à saúde/segurança ou à funcionalidade; Prioridade 2: perda parcial de desempenho; Prioridade 3: ação programável. A matriz GUT (G×U×T, 1–125) é ferramenta auxiliar de ordenação.</p>';
     }
     if (v.manutencao) h += H('Avaliação da manutenção e uso (NBR 5674)') + '<p style="white-space:pre-wrap">' + esc(v.manutencao) + '</p>';
+    if (ctx.manutencao && ctx.manutencao.length) h += H('Plano de manutenção preventiva (NBR 5674)') + '<table><thead><tr><th>Sistema</th><th>Atividade</th><th>Periodicidade</th><th>Responsável</th><th>Última</th><th>Próxima</th></tr></thead><tbody>' + ctx.manutencao.map(m => '<tr><td>' + esc(m.sistema || '') + '</td><td>' + esc(m.atividade || '') + '</td><td>' + esc(m.periodicidade || '') + '</td><td>' + esc(m.responsavel || '') + '</td><td>' + esc(m.ultima_execucao ? dataBR(m.ultima_execucao) : '—') + '</td><td>' + esc(m.proxima_execucao ? dataBR(m.proxima_execucao) : '—') + '</td></tr>').join('') + '</tbody></table>';
     h += H('Registro fotográfico') + (c.fotos.length ? '<div class="op-fotos">' + c.fotos.map((f, i) => { const it = f.item_id ? (c.itens.find(x => x.id === f.item_id) || {}).item : ''; return '<div class="op-foto"><img src="' + esc(f.src) + '" alt=""><div class="op-meta">' + esc([f.legenda || 'Foto ' + (i + 1), it ? 'Item: ' + it : '', fotoMeta(f)].filter(Boolean).join(' · ')) + '</div></div>'; }).join('') + '</div>' : '<p class="op-meta">Nenhuma foto registrada.</p>');
     h += H('Parecer e conclusão') + '<p><b>Parecer:</b> ' + esc(v.parecer || 'Em análise') + '</p>' + (v.observacoes ? '<p><b>Observações gerais:</b> ' + esc(v.observacoes) + '</p>' : '') + '<p class="op-meta">Recomenda-se a reavaliação dos itens classificados como Atenção ou Problema e a execução das providências indicadas nos patamares de prioridade.</p>';
     h += H('Assinaturas') + '<table><tbody><tr><td style="width:50%;padding-top:34px">______________________________________<br><b>Responsável técnico</b><br>' + esc(v.responsavel || (CORE.config && CORE.config.engenheiro) || '') + '</td><td style="padding-top:34px">______________________________________<br><b>Cliente / solicitante</b><br>' + esc(cliente && cliente.nome || '') + '</td></tr></tbody></table><p class="op-meta">' + esc((CORE.config && CORE.config.cidade) || '') + ', ' + dt() + '.</p>';
@@ -575,7 +614,7 @@
   }
 
   // ---------- registro ----------
-  window.VistoriasModulo = { calcVistoria, relatorioVistoriaHtml, CHECKLIST_PADRAO, CHECKLIST_PREDIAL, CHECKLIST_OBRA };
+  window.VistoriasModulo = { calcVistoria, relatorioVistoriaHtml, CHECKLIST_PADRAO, CHECKLIST_PREDIAL, CHECKLIST_OBRA, sugerirPatologia };
   P.registerView('vistorias', renderVistorias);
   document.addEventListener('click', e => { const a = e.target && e.target.closest && e.target.closest('.module-link[data-view="vistorias"]'); if (a) vistoriaAtual = null; }, true);
 })();

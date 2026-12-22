@@ -9,6 +9,7 @@ Aplicação web para elaborar laudos de avaliação de imóveis urbanos pelo mé
 - **Laudos — métodos avançados e pareceres**: **método evolutivo** (terreno + custo de reedição CUB/SINAPI com Ross-Heideck e fator de comercialização), **avaliação rural (NBR 14653-3)** (terras nuas por hectare, benfeitorias, máquinas e lavouras) e **PTAM** (comparáveis, valor unitário médio, faixa de valores e valor adotado), com emissão em PDF/Word/Excel;
 - **Documentos e ART/RRT + Financeiro do escritório**: controle de validade dos documentos (ART/RRT, certidões, contratos, propostas, notas) com alertas de vencimento; honorários/propostas/contratos com status, baixa de recebimento, **recibo** e relação financeira em PDF/Excel; **propostas comerciais** com catálogo de serviços, itens e parcelas por etapa, aprovadas e convertidas em obra + recebíveis;
 - **Lote 2**: **Vistorias NBR 16747** (anomalia/falha, origem, matriz GUT, prioridade 1/2/3, modelos de checklist, foto vinculada ao item e pendências), **portal do cliente online** (link público de obra, parecer, vistoria e proposta), **Gantt** e **tarefas/punch list** nas obras, e **fotos com carimbo** de legenda/data/GPS gravado na imagem;
+- **Lote 3 (itens 6 a 10)**: **Qualidade** (FVS/FVM, não conformidades automáticas e plano de manutenção NBR 5674), **compras e cotações** com mapa comparativo + **estoque** + **importação de NF-e (XML)**, **importação SINAPI (código × quantidade)** e catálogo com insumos, **banco de comparáveis** com coletor de anúncios, polos valorizantes e mapa, **assinatura eletrônica no portal**, **assistente local de patologias** e atalhos PWA;
 - **cálculo automático** por fatores ou por regressão linear (OLS);
 - **busca de modelos** (combinações de variáveis × linear/semilog/log-log, ordenadas por R² ajustado) e **pressupostos estatísticos** (Shapiro-Wilk, Jarque-Bera, Breusch-Pagan, White, correlação/VIF, resíduos > 2σ, Cook, sinais esperados);
 - **gráficos automáticos no laudo** (qh por comparável, boxplot, observado × previsto, resíduos padronizados);
@@ -85,14 +86,18 @@ No modo local, o cliente precisa estar na mesma rede ou usar um túnel/HTTPS.
 | `modules/vistorias.js` | Módulo Vistorias e Inspeções: checklist (3 modelos), NBR 16747 (anomalia/falha, origem, GUT, prioridade), patologias, fotos GPS com carimbo e vínculo ao item, pendências e relatório técnico. |
 | `modules/escritorio.js` | Financeiro do escritório: lançamentos/honorários, propostas comerciais (itens, parcelas, conversão em obra + recebíveis), catálogo de serviços, recibos e relação financeira. |
 | `modules/tarefas.js` | Tarefas e pendências (punch list) compartilhadas entre Obras e Vistorias. |
-| `modules/portal.js` + `portal.html` | Portal do cliente online: publica obra/documentos por link público (token) com leitura via servidor local ou Supabase RPC. |
+| `modules/qualidade.js` | Qualidade: FVS/FVM (fichas de verificação), não conformidades e plano de manutenção NBR 5674. |
+| `modules/compras.js` | Compras e cotações (mapa comparativo), estoque da obra e importação de NF-e (XML). |
+| `modules/referenciais.js` | Banco de comparáveis (coletor de anúncios, CSV para o laudo) e polos valorizantes/desvalorizantes com mapa SVG. |
+| `modules/portal.js` + `portal.html` | Portal do cliente online: publica obra/documentos por link público (token), com assinatura eletrônica simples. |
 | `modules/metodos.js` | Laudos — métodos avançados: evolutivo, rural (NBR 14653-3) e PTAM (com link público). |
 | `supabase/plataforma.sql` | Script SQL para criar as tabelas `clientes`, `imoveis`, `obras`, `documentos` no Supabase (com RLS para autenticados). |
 | `supabase/obras.sql` | Script SQL para criar as tabelas `obras_etapas`, `obras_rdo` e `obras_medicoes` no Supabase (com RLS). |
 | `supabase/cef.sql` | Script SQL para criar a tabela `obras_cef` (dados PCI/PLS por obra, JSONB, com RLS). |
 | `supabase/orcamento.sql` | Script SQL para criar as tabelas `obras_orcamento`, `obras_aditivos` e `obras_lancamentos` (Fase 2, com RLS). |
 | `supabase/vistorias.sql`, `supabase/escritorio.sql`, `supabase/pareceres.sql`, `supabase/catalogo.sql` | Tabelas `vistorias` (com campos NBR 16747), `honorarios` (+ coluna `validade` em documentos), `pareceres` e `obras_catalogo` (com RLS). |
-| `supabase/tarefas.sql`, `supabase/propostas.sql`, `supabase/portal.sql` | Tabelas `obras_tarefas`, `propostas` + `escritorio_servicos` (+ `proposta_id` em honorarios) e `portal_links` + RPC pública `obter_portal(token)`. |
+| `supabase/tarefas.sql`, `supabase/propostas.sql`, `supabase/portal.sql` | Tabelas `obras_tarefas`, `propostas` + `escritorio_servicos` (+ `proposta_id` em honorarios) e `portal_links` (+ assinaturas e RPCs `obter_portal`/`assinar_portal`). |
+| `supabase/qualidade.sql`, `supabase/compras.sql`, `supabase/referenciais.sql` | Tabelas `obras_fvs`, `obras_nao_conformidades`, `plano_manutencao`, `obras_compras`, `obras_estoque` e `polos`; coluna `insumos` em `obras_catalogo`. |
 | `scripts/atualizar-indices.mjs` | Busca os índices no BCB, o CUB no Sinduscon-MG e o SINAPI no IBGE e regrava `indices.json`. |
 | `.github/workflows/atualizar-indices.yml` | Executa o script semanalmente (segunda-feira) e commita `indices.json` se houver mudança. |
 | `server.js` | Servidor Node.js opcional (modo local/legado), com laudos, solicitações, comparáveis e usuários em `data/`. |
@@ -583,3 +588,48 @@ Acessível pelo menu **Avaliações** e pelo painel “Métodos avançados e par
 - **Tarefas/Gantt**: Gantt com barras e linha de hoje; tarefa “Comprar esquadrias” (Alta, 30/12/2026) concluída (abertas 0, concluídas 1).
 - **RDO com carimbo**: foto reduzida com legenda, data/hora e GPS gravados (JPEG 6.915 caracteres) e legenda exibida no RDO.
 - **Supabase**: `obras_tarefas`, `propostas`, `escritorio_servicos`, `portal_links` e colunas `vistorias.norma/nivel/anamnese/documentos/manutencao` e `honorarios.proposta_id` aplicadas; CRUD autenticado 201/200/204, anon 401 e RPC pública `obter_portal` retornando o conteúdo do token.
+
+---
+
+## 21. Lote 3 — Qualidade, Compras/Estoque/NF-e, SINAPI, Comparáveis/Polos e Assinatura/Assistente/PWA
+
+### 21.1 Qualidade — FVS/FVM e não conformidades (Obras → aba Qualidade)
+- **FVS** (Ficha de Verificação de Serviço) e **FVM** (Ficha de Verificação de Material) com modelos de itens por serviço (serviços preliminares, fundação, estrutura, alvenaria, cobertura, impermeabilização, instalações, esquadrias, acabamentos, geral) e de material.
+- Itens com situação **Conforme / Não conforme / N/A** e observação; itens “Não conforme” **geram automaticamente uma não conformidade (NC)** vinculada à ficha.
+- **Não conformidades** com descrição, local, responsável, prazo, status (Aberta / Em tratamento / Resolvida, com atraso calculado) e ação corretiva; ações Resolver/Reabrir.
+- Impressão da ficha FVS/FVM (PDF).
+
+### 21.2 Plano de manutenção (NBR 5674) — painel na Vistoria
+- Atividades por sistema (estrutura, coberturas, instalações, elevadores, incêndio etc.) com periodicidade (semanal a bienal), responsável, última e próxima execução.
+- A próxima execução é calculada pela periodicidade; **Executar** registra a data de hoje e recalcula a próxima; status Programada / Vence em X dias / Atrasada. Incluído no relatório da vistoria.
+
+### 21.3 Compras, cotações, estoque e NF-e XML (Obras → aba Compras)
+- **Compras** com cotações de fornecedores (preço unitário, prazo, observação) e **mapa comparativo** (total por fornecedor, melhor preço destacado, escolher fornecedor, aprovar).
+- **Registrar recebimento**: gera **despesa a pagar** no Financeiro da obra (origem compra) e dá **entrada automática no estoque** (quando controlado).
+- **Estoque** por obra: quantidade, mínimo, local, status OK/Abaixo do mínimo, movimentações de entrada/saída com motivo.
+- **Importação de NF-e (XML)**: lê emitente, número, data, valor total, chave e itens (descrição, unidade, quantidade, valor); cria a compra como **Recebida**, lança a despesa a pagar (origem NF-e, documento NF-e nº) e dá entrada dos itens no estoque.
+
+### 21.4 Importação SINAPI e catálogo com insumos (Obras → Orçamento)
+- **Importação de planilha SINAPI** no formato `Código; Quantidade` (opcionalmente Unidade e Preço): os itens são resolvidos pelo **catálogo de composições** (descrição, unidade, categoria CEF e preço); códigos não encontrados são listados na prévia para cadastro.
+- **Catálogo com insumos**: cada composição pode ter insumos (`código;descrição;unidade;coeficiente;preço` por linha), com custo dos insumos exibido no catálogo.
+
+### 21.5 Banco de comparáveis, coletor de anúncios e polos (menu Comparáveis)
+- **Coletor de anúncios**: cole o link e o texto/HTML do anúncio; o sistema extrai preço, áreas (construída/terreno), quartos, vagas, bairro, cidade/UF, tipo de imóvel, padrão, conservação, contato e a fonte pelo domínio — campos revisáveis antes de salvar.
+- **Banco de comparáveis** compartilhado com o laudo (`comparaveis_v1` + `/api/comparaveis`), com busca, edição, exclusão e **Exportar CSV** no formato aceito pela importação do laudo.
+- **Polos valorizantes/desvalorizantes/referência** (latitude, longitude, raio de influência) e **mapa esquemático em SVG** plotando comparáveis e polos.
+
+### 21.6 Assinatura eletrônica no portal, assistente de patologias e PWA
+- **Portal (`portal.html`)**: seção de **assinaturas eletrônicas simples** (nome, CPF, assinatura de próprio punho opcional no canvas) com registro de data/hora e **código de verificação SHA-256**; lista de signatários exibida no portal e no PDF impresso. No Supabase usa a RPC `assinar_portal`; no servidor local, `/api/portal-assinar`.
+- **Assistente local de patologias** (Vistorias): botão “Sugerir texto técnico” analisa palavras-chave (fissura/trinca, infiltração/mofo, descolamento, corrosão, piso, cobertura, esquadrias, elétrica, hidráulica, estrutural) e preenche descrição técnica, causa provável, recomendação, classificação, origem, prioridade e severidade — revisão do profissional antes de salvar.
+- **PWA**: atalhos no manifesto (Vistorias, Obras, Financeiro, Comparáveis) e service worker **v12**.
+- **Não implementado neste lote** (permanece como evolução futura): aplicativo mobile nativo (a PWA cobre uso em celular/offline) e multiempresa/SaaS com RLS por empresa e autoatendimento.
+
+### Testes do Lote 3
+- **Qualidade**: FVS Estrutura com 1 Conforme e 1 Não conforme → 50% conforme, 1 pendência; NC gerada automaticamente (“Armaduras conforme projeto e espaçadores — Cobrimento insuficiente na face inferior”) e marcada como Resolvida.
+- **Compras/estoque**: compra de 100 sacos de cimento com 3 fornecedores (R$ 32,00 / R$ 30,50 / R$ 31,20) → melhor preço Fornecedor B (R$ 3.050,00) destacado; aprovada e recebida → despesa de R$ 3.050,00 “A pagar” no Financeiro e estoque com 100 sacos; saída de 20 → 80 sacos.
+- **NF-e XML**: NF-e nº 123 — Cimento Norte Ltda (2 itens, R$ 2.200,00) importada como Recebida; despesa de R$ 2.200,00 “A pagar”; estoque Cimento CP-II 130 sacos (80 + 50) e Areia média 5 m³; total a pagar no Financeiro R$ 5.250,00.
+- **SINAPI/catálogo**: importação `Código;Quantidade` (93364×120, 94500×220, 99999×10, PR-100×50) reconheceu 3 itens (R$ 19.105,00) e listou o código 99999 como não encontrado; composição PR-100 com 2 insumos (custo R$ 54,00) exibida e editável.
+- **Comparáveis**: anúncio colado (Casa, Jardim América, Três Pontas/MG, 3 quartos, 2 vagas, 120 m² construída, 250 m² terreno, R$ 450.000) extraiu todos os campos (R$/m² R$ 1.800,00) e salvou no banco; polo “Shopping Centro” (valorizante, raio 500 m) plotado no mapa SVG; CSV exportado com cabeçalho compatível com o laudo.
+- **Vistorias**: assistente sugeriu descrição de infiltração/umidade, causa provável, recomendação, Anomalia/Exógena/Prioridade 2/Média; plano de manutenção (limpeza de calhas, semestral, última 01/12/2026 → próxima 30/05/2027) e após Executar → última 22/12/2026 e próxima 20/06/2027; relatório incluiu o plano e a patologia.
+- **Portal/assinatura**: assinatura de “Ana Paula Souza” no link público da vistoria gerou código SHA-256 e foi persistida (`assinaturas` = 1 no endpoint público).
+- **Supabase**: `obras_fvs`, `obras_nao_conformidades`, `plano_manutencao`, `obras_compras`, `obras_estoque`, `polos`, `portal_links.assinaturas`, `obras_catalogo.insumos` aplicados; CRUD autenticado 201/200/204, anon 401 e RPC `assinar_portal` OK.

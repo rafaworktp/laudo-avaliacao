@@ -60,7 +60,7 @@
   })();
 
   // ---------- views ----------
-  const VIEWS = ['dashboard', 'clientes', 'imoveis', 'obras', 'documentos', 'config', 'vistorias', 'financeiro', 'metodos'];
+  const VIEWS = ['dashboard', 'clientes', 'imoveis', 'obras', 'documentos', 'config', 'vistorias', 'financeiro', 'metodos', 'referenciais'];
   function garantirViews() {
     const box = document.querySelector('.views'); if (!box) return;
     VIEWS.forEach(v => {

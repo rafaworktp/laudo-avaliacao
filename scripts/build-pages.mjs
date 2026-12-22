@@ -1,7 +1,7 @@
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 
 const files = ['index.html', 'app.js', 'cliente.html', 'portal.html', 'config.js', 'logo.png', 'icon-192.png', 'icon-512.png', 'indices.json', 'manifest.webmanifest', 'sw.js', '_headers'];
-const nested = ['core/plataforma.js', 'modules/plataforma.js', 'modules/tarefas.js', 'modules/portal.js', 'modules/obras.js', 'modules/orcamento.js', 'modules/cef.js', 'modules/vistorias.js', 'modules/escritorio.js', 'modules/metodos.js'];
+const nested = ['core/plataforma.js', 'modules/plataforma.js', 'modules/tarefas.js', 'modules/portal.js', 'modules/obras.js', 'modules/qualidade.js', 'modules/compras.js', 'modules/orcamento.js', 'modules/cef.js', 'modules/vistorias.js', 'modules/escritorio.js', 'modules/metodos.js', 'modules/referenciais.js'];
 
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });

@@ -1,7 +1,7 @@
 {
   "name": "LaudoAvaliacao — Avaliação Imobiliária",
   "short_name": "LaudoAvaliacao",
-  "description": "Laudo de avaliação imobiliária (NBR 14653) com cálculo por fatores e regressão, índices BCB, CUB, SINAPI, CIB/Sinter e vistoria em campo.",
+  "description": "Plataforma de engenharia: laudos de avaliação (NBR 14653), vistorias, obras, orçamento, CEF e financeiro.",
   "lang": "pt-BR",
   "start_url": "./index.html",
   "scope": "./",
@@ -13,5 +13,11 @@
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Vistorias", "short_name": "Vistorias", "url": "./index.html#vistorias", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Obras", "short_name": "Obras", "url": "./index.html#obras", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Financeiro", "short_name": "Financeiro", "url": "./index.html#financeiro", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Banco de comparáveis", "short_name": "Comparáveis", "url": "./index.html#referenciais", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
   ]
 }

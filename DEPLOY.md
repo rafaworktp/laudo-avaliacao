@@ -43,7 +43,10 @@ Projeto `laudo-avaliacao` — conta Kathleen Goulart, região `sa-east-1` (São 
 | `obras_catalogo` | Catálogo de composições do orçamento (SINAPI, CUB, próprias). Criar executando `supabase/catalogo.sql`. |
 | `obras_tarefas` | Tarefas e pendências (punch list) de obras e vistorias. Criar executando `supabase/tarefas.sql`. |
 | `propostas`, `escritorio_servicos` | Propostas comerciais (itens e parcelas em JSONB), catálogo de serviços e coluna `proposta_id` em `honorarios`. Criar executando `supabase/propostas.sql`. |
-| `portal_links` | Links públicos do portal do cliente (token, tipo, html) + RPC `obter_portal(p_token)` liberada para anon. Criar executando `supabase/portal.sql`. |
+| `portal_links` | Links públicos do portal do cliente (token, tipo, html, assinaturas) + RPCs `obter_portal(p_token)` e `assinar_portal(p_token, nome, cpf, hash)` liberadas para anon. Criar executando `supabase/portal.sql`. |
+| `obras_fvs`, `obras_nao_conformidades`, `plano_manutencao` | Qualidade: FVS/FVM, não conformidades e plano de manutenção NBR 5674. Criar executando `supabase/qualidade.sql`. |
+| `obras_compras`, `obras_estoque` | Compras/cotações (mapa comparativo), estoque da obra e NF-e importada. Criar executando `supabase/compras.sql`. |
+| `polos` | Polos valorizantes/desvalorizantes do banco de comparáveis (mapa). Criar executando `supabase/referenciais.sql`. |
 
 ### Funções RPC
 
@@ -168,6 +171,7 @@ docker run -d -p 8787:8787 -e ADMIN_PASSWORD=SUA_SENHA -e PUBLIC_URL=https://seu
 - [x] Laudos — métodos avançados: evolutivo (CUB/SINAPI + Ross-Heideck), rural (NBR 14653-3) e PTAM; `supabase/pareceres.sql` aplicado (`pareceres`).
 - [x] Obras — catálogo de composições e integração medição → receita a receber; `supabase/catalogo.sql` aplicado (`obras_catalogo`) e colunas `origem`/`medicao_id` em `obras_lancamentos`.
 - [x] Lote 2 — Vistorias NBR 16747 (GUT/prioridades/anomalia-falha/origem, modelos de checklist, foto por item), propostas → contrato/obra + recebíveis, portal do cliente online, Gantt + tarefas/punch list e fotos com carimbo; `supabase/tarefas.sql`, `propostas.sql`, `portal.sql` e novas colunas aplicadas.
+- [x] Lote 3 (itens 6 a 10) — Qualidade (FVS/FVM + não conformidades), plano de manutenção NBR 5674, compras/cotações + estoque + NF-e XML, importação SINAPI + catálogo com insumos, banco de comparáveis + coletor de anúncios + polos/mapa, assinatura eletrônica no portal, assistente local de patologias e atalhos PWA; `supabase/qualidade.sql`, `compras.sql`, `referenciais.sql` e atualizações de `portal.sql`/`catalogo.sql` aplicadas.
 - [ ] Fazer o push das alterações de índices/CUB/SINAPI para ativar o workflow no GitHub.
 - [x] Supabase da Kathleen mantido ativo; projeto `Pdental` existente não foi alterado.
 - [x] Conta/repositório antigo do Bruno mantido intacto, sem exclusão (conforme solicitado).

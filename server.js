@@ -322,6 +322,20 @@ async function handleApi(req, res, url) {
     json(res, 200, { ok: true, item });
     return;
   }
+  if (p === '/api/portal-assinar' && req.method === 'POST') {
+    const b = await readBody(req);
+    const token = safeId(b.token || '');
+    const nome = String(b.nome || '').trim().slice(0, 120), cpf = String(b.cpf || '').trim().slice(0, 20), hash = String(b.hash || '').trim().slice(0, 80);
+    if (!token || nome.length < 3) { json(res, 400, { ok: false, erro: 'dados inválidos' }); return; }
+    const arr = readJson(path.join(DATA, 'portal.json'), []); const lista = Array.isArray(arr) ? arr : [];
+    const idx = lista.findIndex(x => String(x.token) === token);
+    if (idx < 0) { json(res, 404, { ok: false, erro: 'link não encontrado' }); return; }
+    lista[idx].assinaturas = Array.isArray(lista[idx].assinaturas) ? lista[idx].assinaturas : [];
+    lista[idx].assinaturas.push({ nome, cpf, hash, data: new Date().toISOString() });
+    writeJson(path.join(DATA, 'portal.json'), lista);
+    json(res, 200, { ok: true, assinaturas: lista[idx].assinaturas });
+    return;
+  }
   if (p === '/api/portal' && (req.method === 'POST' || req.method === 'PUT')) {
     if (!requireAdmin(req, res)) return;
     const b = await readBody(req);
@@ -338,9 +352,9 @@ async function handleApi(req, res, url) {
     return;
   }
 
-  // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo, tarefas, propostas, serviços ----------
-  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json', etapas: 'etapas.json', rdo: 'rdo.json', medicoes: 'medicoes.json', cef: 'cef.json', orcamento: 'orcamento.json', aditivos: 'aditivos.json', lancamentos: 'lancamentos.json', vistorias: 'vistorias.json', honorarios: 'honorarios.json', pareceres: 'pareceres.json', catalogo: 'catalogo.json', tarefas: 'tarefas.json', propostas: 'propostas.json', servicos: 'servicos.json' };
-  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo|tarefas|propostas|servicos)(?:\/([^/]+))?$/);
+  // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo, tarefas, propostas, serviços, qualidade, compras, polos ----------
+  const ENTIDADES = { clientes: 'clientes.json', imoveis: 'imoveis.json', obras: 'obras.json', documentos: 'documentos.json', etapas: 'etapas.json', rdo: 'rdo.json', medicoes: 'medicoes.json', cef: 'cef.json', orcamento: 'orcamento.json', aditivos: 'aditivos.json', lancamentos: 'lancamentos.json', vistorias: 'vistorias.json', honorarios: 'honorarios.json', pareceres: 'pareceres.json', catalogo: 'catalogo.json', tarefas: 'tarefas.json', propostas: 'propostas.json', servicos: 'servicos.json', fvs: 'fvs.json', nc: 'nc.json', manutencao: 'manutencao.json', compras: 'compras.json', estoque: 'estoque.json', polos: 'polos.json' };
+  const entMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo|tarefas|propostas|servicos|fvs|nc|manutencao|compras|estoque|polos)(?:\/([^/]+))?$/);
   if (entMatch) {
     if (!requireAdmin(req, res)) return;
     const ent = entMatch[1];

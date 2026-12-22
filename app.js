@@ -981,14 +981,14 @@
         return { ok: true };
       }
 
-      // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo, tarefas, propostas, serviços ----------
-      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo|tarefas|propostas|servicos)(?:\/([^/]+))?$/);
+      // ---------- plataforma: cadastros, obras, CEF, orçamento/financeiro, vistorias, honorários, pareceres, catálogo, tarefas, propostas, serviços, qualidade, compras, polos ----------
+      const platMatch = p.match(/^\/api\/(clientes|imoveis|obras|documentos|etapas|rdo|medicoes|cef|orcamento|aditivos|lancamentos|vistorias|honorarios|pareceres|catalogo|tarefas|propostas|servicos|fvs|nc|manutencao|compras|estoque|polos)(?:\/([^/]+))?$/);
       if (platMatch) {
         await this.auth();
         const ent = platMatch[1];
-        const table = { clientes: 'clientes', imoveis: 'imoveis', obras: 'obras', documentos: 'documentos', etapas: 'obras_etapas', rdo: 'obras_rdo', medicoes: 'obras_medicoes', cef: 'obras_cef', orcamento: 'obras_orcamento', aditivos: 'obras_aditivos', lancamentos: 'obras_lancamentos', vistorias: 'vistorias', honorarios: 'honorarios', pareceres: 'pareceres', catalogo: 'obras_catalogo', tarefas: 'obras_tarefas', propostas: 'propostas', servicos: 'escritorio_servicos' }[ent];
+        const table = { clientes: 'clientes', imoveis: 'imoveis', obras: 'obras', documentos: 'documentos', etapas: 'obras_etapas', rdo: 'obras_rdo', medicoes: 'obras_medicoes', cef: 'obras_cef', orcamento: 'obras_orcamento', aditivos: 'obras_aditivos', lancamentos: 'obras_lancamentos', vistorias: 'vistorias', honorarios: 'honorarios', pareceres: 'pareceres', catalogo: 'obras_catalogo', tarefas: 'obras_tarefas', propostas: 'propostas', servicos: 'escritorio_servicos', fvs: 'obras_fvs', nc: 'obras_nao_conformidades', manutencao: 'plano_manutencao', compras: 'obras_compras', estoque: 'obras_estoque', polos: 'polos' }[ent];
         const id = platMatch[2] ? decodeURIComponent(platMatch[2]) : null;
-        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc', etapas: 'ordem.asc', rdo: 'data.desc', medicoes: 'numero.desc', cef: 'atualizado_em.desc', orcamento: 'ordem.asc', aditivos: 'numero.asc', lancamentos: 'data.desc', vistorias: 'data.desc', honorarios: 'data_vencimento.asc', pareceres: 'atualizado_em.desc', catalogo: 'descricao.asc', tarefas: 'prazo.asc', propostas: 'atualizado_em.desc', servicos: 'nome.asc' }[ent];
+        const ordem = { clientes: 'nome.asc', imoveis: 'apelido.asc', obras: 'nome.asc', documentos: 'nome.asc', etapas: 'ordem.asc', rdo: 'data.desc', medicoes: 'numero.desc', cef: 'atualizado_em.desc', orcamento: 'ordem.asc', aditivos: 'numero.asc', lancamentos: 'data.desc', vistorias: 'data.desc', honorarios: 'data_vencimento.asc', pareceres: 'atualizado_em.desc', catalogo: 'descricao.asc', tarefas: 'prazo.asc', propostas: 'atualizado_em.desc', servicos: 'nome.asc', fvs: 'data.desc', nc: 'prazo.asc', manutencao: 'proxima_execucao.asc', compras: 'data.desc', estoque: 'descricao.asc', polos: 'nome.asc' }[ent];
         if (method === 'GET' && !id) {
           const rows = await this.raw('/rest/v1/' + table + '?select=*&order=' + ordem);
           return { ok: true, lista: rows || [], entidade: ent };
@@ -1924,6 +1924,7 @@
       vistorias: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M9 13l2 2 4-4"/></svg>',
       fin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v.01M18 14v.01"/></svg>',
       metodos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 2 4-5"/></svg>',
+      comp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><path d="M8 11h6M11 8v6"/></svg>',
       config: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
       sol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
       users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><path d="M16 11a3 3 0 100-6"/><path d="M17 20c0-2 1-3 3-3.5"/></svg>'
@@ -1939,6 +1940,7 @@
           <option value="view:dashboard">Dashboard</option>
           <option value="view:laudos">Laudos</option>
           <option value="view:metodos">Avaliações (métodos e pareceres)</option>
+          <option value="view:referenciais">Banco de comparáveis</option>
           <option value="view:obras">Obras</option>
           <option value="view:vistorias">Vistorias</option>
           <option value="view:clientes">Clientes</option>
@@ -1963,6 +1965,7 @@
         <a href="#" class="module-link" data-view="dashboard">${ico.dash}<span>Dashboard</span></a>
         <a href="#" class="module-link" data-view="laudos">${ico.laudos}<span>Laudos</span></a>
         <a href="#" class="module-link" data-view="metodos">${ico.metodos}<span>Avaliações</span></a>
+        <a href="#" class="module-link" data-view="referenciais">${ico.comp}<span>Comparáveis</span></a>
         <a href="#" class="module-link" data-view="obras">${ico.obras}<span>Obras</span></a>
         <a href="#" class="module-link" data-view="vistorias">${ico.vistorias}<span>Vistorias</span></a>
         <a href="#" class="module-link" data-view="clientes">${ico.clientes}<span>Clientes</span></a>
@@ -3329,7 +3332,7 @@
     return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
-  const VIEW_TITLES = { dashboard: 'Dashboard', laudos: 'Laudos', metodos: 'Avaliações — métodos e pareceres', obras: 'Obras', vistorias: 'Vistorias e Inspeções', clientes: 'Clientes', imoveis: 'Imóveis', documentos: 'Documentos', financeiro: 'Financeiro', form: 'Laudo de Avaliação', solicitacoes: 'Solicitações', usuarios: 'Usuários', config: 'Configurações' };
+  const VIEW_TITLES = { dashboard: 'Dashboard', laudos: 'Laudos', metodos: 'Avaliações — métodos e pareceres', referenciais: 'Banco de comparáveis e polos', obras: 'Obras', vistorias: 'Vistorias e Inspeções', clientes: 'Clientes', imoveis: 'Imóveis', documentos: 'Documentos', financeiro: 'Financeiro', form: 'Laudo de Avaliação', solicitacoes: 'Solicitações', usuarios: 'Usuários', config: 'Configurações' };
   function setView(name) {
     currentView = name;
     document.body.dataset.view = name;
